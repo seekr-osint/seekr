@@ -17,7 +17,17 @@ COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /seekr ./cmd/seekr
 
 FROM alpine:3.22
-RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 1000 seekr
+# ExifTool is small and always included. Build with --build-arg WITH_TOOLS=1
+# to also install Sherlock, Maigret, holehe and GHunt (about 300 MB more).
+ARG WITH_TOOLS=0
+RUN apk add --no-cache ca-certificates tzdata exiftool && adduser -D -u 1000 seekr
+RUN if [ "$WITH_TOOLS" = "1" ]; then \
+      apk add --no-cache python3 pipx git && \
+      PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install sherlock-project && \
+      PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install maigret && \
+      PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install holehe && \
+      PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install ghunt; \
+    fi
 USER seekr
 ENV SEEKR_DATA_DIR=/data SEEKR_CONFIG_DIR=/config
 VOLUME ["/data", "/config"]

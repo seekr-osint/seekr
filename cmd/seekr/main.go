@@ -30,6 +30,7 @@ import (
 	"github.com/seekr-osint/seekr/internal/config"
 	"github.com/seekr-osint/seekr/internal/scan/accounts"
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
+	"github.com/seekr-osint/seekr/internal/scan/sitelists"
 	"github.com/seekr-osint/seekr/internal/server"
 	"github.com/seekr-osint/seekr/internal/store"
 	"github.com/seekr-osint/seekr/web"
@@ -48,6 +49,7 @@ Usage:
   seekr user add <name>        create a login user (for [auth] enabled = true)
   seekr token create <name>    create an API token (for scripts and MCP over HTTP)
   seekr mcp [flags]            run the MCP server for AI clients over stdio
+  seekr sitelists [update [id]] download Sherlock, Maigret and WhatsMyName site lists
   seekr backup <file>          write an encrypted backup of the database
   seekr restore <file>         restore an encrypted backup (seekr must not be running)
   seekr config init            write the default config file
@@ -79,6 +81,8 @@ func main() {
 		err = tokenCmd(args)
 	case "mcp":
 		err = mcpCmd(args)
+	case "sitelists":
+		err = cmdSiteLists(args)
 	case "backup":
 		err = backupCmd(args)
 	case "restore":
@@ -218,8 +222,10 @@ func scan(args []string) error {
 	asJSON := fs.Bool("json", false, "print results as JSON")
 	all := fs.Bool("all", false, "also list services where the username was not found")
 	only := fs.String("services", "", "comma-separated list of services to check")
+	lists := fs.String("lists", "", "also check sites of these downloaded site lists: whatsmyname,sherlock,maigret (see seekr sitelists)")
+	nsfw := fs.Bool("nsfw", false, "include adult sites from site lists")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: seekr scan [-json] [-all] [-services a,b] <username>")
+		fmt.Fprintln(os.Stderr, "usage: seekr scan [-json] [-all] [-services a,b] [-lists sherlock,maigret] <username>")
 		fs.PrintDefaults()
 	}
 	fs.Parse(args)
@@ -242,6 +248,23 @@ func scan(args []string) error {
 				return fmt.Errorf("custom services: %w", err)
 			}
 			reg = reg.Merge(custom)
+		}
+		if *lists != "" {
+			opts := sitelists.Options{Enabled: map[string]bool{}, NSFW: *nsfw, MaigretTop: 500}
+			for _, id := range strings.Split(*lists, ",") {
+				id = strings.TrimSpace(id)
+				if _, ok := sitelists.Get(id); !ok {
+					return fmt.Errorf("unknown site list %q", id)
+				}
+				opts.Enabled[id] = true
+			}
+			var st []sitelists.Status
+			reg, st = sitelists.Load(filepath.Join(dir, "sitelists"), reg, opts)
+			for _, l := range st {
+				if l.Enabled && !l.Downloaded {
+					return fmt.Errorf("site list %s is not downloaded; run: seekr sitelists update %s", l.ID, l.ID)
+				}
+			}
 		}
 	}
 	svcs := reg.Services()
@@ -603,4 +626,59 @@ func restoreCmd(args []string) error {
 	st.Close()
 	fmt.Printf("restored %s\n", dbPath)
 	return nil
+}
+
+// cmdSiteLists lists or downloads the site lists of other username-search
+// projects. Enabling them for the web interface is done in Settings.
+func cmdSiteLists(args []string) error {
+	dir, err := config.Dir()
+	if err != nil {
+		return err
+	}
+	dir = filepath.Join(dir, "sitelists")
+	if len(args) > 0 && args[0] == "update" {
+		cfg, err := loadConfig()
+		if err != nil {
+			return err
+		}
+		hc, err := httpx.New(httpx.Options{Timeout: 60 * time.Second, Proxy: cfg.Scan.Proxy, UserAgent: cfg.Scan.UserAgent})
+		if err != nil {
+			return err
+		}
+		ids := args[1:]
+		if len(ids) == 0 {
+			for _, l := range sitelists.Lists {
+				ids = append(ids, l.ID)
+			}
+		}
+		for _, id := range ids {
+			fmt.Printf("updating %s ... ", id)
+			if err := sitelists.Update(context.Background(), hc, dir, id); err != nil {
+				fmt.Println("failed")
+				return err
+			}
+			fmt.Println("ok")
+		}
+		fmt.Println("Enable the lists in Settings → Services, or scan with: seekr scan -lists " + strings.Join(ids, ",") + " <username>")
+		return nil
+	}
+	if len(args) > 0 {
+		return fmt.Errorf("usage: seekr sitelists [update [id ...]]")
+	}
+	all := map[string]bool{}
+	for _, l := range sitelists.Lists {
+		all[l.ID] = true
+	}
+	empty, _ := accounts.Compile(nil)
+	_, st := sitelists.Load(dir, empty, sitelists.Options{Enabled: all, NSFW: true, Protected: true})
+	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tSITES\tUPDATED\tLICENSE\tSOURCE")
+	for _, l := range st {
+		updated := "not downloaded"
+		if l.Downloaded {
+			updated = l.UpdatedAt[:10]
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\n", l.ID, l.Sites, updated, l.License, l.Homepage)
+	}
+	return tw.Flush()
 }

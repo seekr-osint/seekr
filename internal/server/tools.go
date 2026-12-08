@@ -17,11 +17,14 @@ func (s *Server) handleToolUsername(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "username is required")
 		return
 	}
-	var names []string
+	var names, sources []string
 	if v := r.URL.Query().Get("services"); v != "" {
 		names = strings.Split(v, ",")
 	}
-	writeJSON(w, http.StatusOK, s.scanner().Scan(r.Context(), u, s.selectServices(names)))
+	if v := r.URL.Query().Get("sources"); v != "" {
+		sources = strings.Split(v, ",")
+	}
+	writeJSON(w, http.StatusOK, s.scanner().Scan(r.Context(), u, s.selectServicesFrom(names, sources)))
 }
 
 func (s *Server) handleToolEmail(w http.ResponseWriter, r *http.Request) {

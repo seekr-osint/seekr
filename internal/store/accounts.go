@@ -153,3 +153,36 @@ func (s *Store) AccountHistory(ctx context.Context, accountID string) ([]Account
 	}
 	return out, rows.Err()
 }
+
+// AccountsOnService returns non-rejected accounts whose service name or
+// profile URL contains one of the patterns (case-insensitive), e.g.
+// "mastodon" or "bsky.app".
+func (s *Store) AccountsOnService(ctx context.Context, patterns ...string) ([]Account, error) {
+	if len(patterns) == 0 {
+		return nil, nil
+	}
+	q := `SELECT ` + accountCols + ` FROM accounts WHERE status <> 'rejected' AND (`
+	var args []any
+	for i, p := range patterns {
+		if i > 0 {
+			q += " OR "
+		}
+		q += "lower(service) LIKE ? OR lower(url) LIKE ?"
+		like := "%" + p + "%"
+		args = append(args, like, like)
+	}
+	rows, err := s.db.QueryContext(ctx, q+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Account{}
+	for rows.Next() {
+		a, err := scanAccount(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

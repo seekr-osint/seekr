@@ -140,6 +140,10 @@ func readScopeAllowed(r *http.Request) bool {
 		return true
 	}
 	p := strings.TrimPrefix(r.URL.Path, "/api")
+	if strings.HasPrefix(p, "/external/") {
+		// Running and canceling tools are lookups; saving results is a write.
+		return !strings.HasSuffix(p, "/save")
+	}
 	return strings.HasPrefix(p, "/tools/") || p == "/mcp"
 }
 

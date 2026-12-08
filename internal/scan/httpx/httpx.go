@@ -72,6 +72,20 @@ type Response struct {
 
 // Do sends req with default headers and reads up to MaxBody bytes.
 func (c *Client) Do(req *http.Request) (*Response, error) {
+	return c.do(req, MaxBody, false)
+}
+
+// GetLarge fetches a URL whose body may be up to limit bytes and fails
+// instead of truncating a larger one.
+func (c *Client) GetLarge(ctx context.Context, u string, limit int64) (*Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.do(req, limit, true)
+}
+
+func (c *Client) do(req *http.Request, limit int64, strict bool) (*Response, error) {
 	if req.Header.Get("User-Agent") == "" && c.UserAgent != "" {
 		req.Header.Set("User-Agent", c.UserAgent)
 	}
@@ -90,9 +104,16 @@ func (c *Client) Do(req *http.Request) (*Response, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxBody))
+	read := limit
+	if strict {
+		read++
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, read))
 	if err != nil {
 		return nil, err
+	}
+	if strict && int64(len(body)) > limit {
+		return nil, fmt.Errorf("response larger than %d MB", limit>>20)
 	}
 	return &Response{StatusCode: resp.StatusCode, Header: resp.Header, Body: body, FinalURL: resp.Request.URL.String()}, nil
 }

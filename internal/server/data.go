@@ -332,6 +332,7 @@ func (s *Server) handleScanPerson(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Username string   `json:"username"`
 		Services []string `json:"services"`
+		Sources  []string `json:"sources"`
 	}
 	if !readJSON(w, r, &body) {
 		return
@@ -345,7 +346,7 @@ func (s *Server) handleScanPerson(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	svcs := s.selectServices(body.Services)
+	svcs := s.selectServicesFrom(body.Services, body.Sources)
 	results := s.scannerFor(ctx, personID).Scan(ctx, body.Username, svcs)
 	for _, res := range results {
 		if res.Status != accounts.StatusFound {
@@ -378,9 +379,33 @@ func (s *Server) handleScanPerson(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) selectServices(names []string) []*accounts.Service {
+	return s.selectServicesFrom(names, nil)
+}
+
+// selectServicesFrom picks services by name, or all services of the given
+// sources ("builtin" for built-in and custom ones, or a site list id).
+// With neither, every service is used.
+func (s *Server) selectServicesFrom(names, sources []string) []*accounts.Service {
 	reg := s.services()
-	if len(names) == 0 {
+	if len(names) == 0 && len(sources) == 0 {
 		return reg.Services()
+	}
+	if len(names) == 0 {
+		want := map[string]bool{}
+		for _, src := range sources {
+			src = strings.TrimSpace(src)
+			if src == "builtin" {
+				src = ""
+			}
+			want[src] = true
+		}
+		var out []*accounts.Service
+		for _, svc := range reg.Services() {
+			if want[svc.Source] {
+				out = append(out, svc)
+			}
+		}
+		return out
 	}
 	var out []*accounts.Service
 	for _, n := range names {

@@ -114,3 +114,22 @@ func (s *Store) AllMediaHashes(ctx context.Context) ([]MediaHash, error) {
 	}
 	return out, rows.Err()
 }
+
+// GeotaggedMedia returns images whose analysis found a GPS position.
+func (s *Store) GeotaggedMedia(ctx context.Context) ([]MediaInfo, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, mime, length(data), sha256, caption, source, created_at, meta, phash
+		FROM media WHERE meta LIKE '%"gps"%' ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MediaInfo{}
+	for rows.Next() {
+		var m MediaInfo
+		if err := rows.Scan(&m.ID, &m.PersonID, &m.Mime, &m.Size, &m.SHA256, &m.Caption, &m.Source, &m.CreatedAt, &m.Meta, &m.PHash); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -422,9 +423,11 @@ func mcpTools() []mcpTool {
 
 		// --- lookups ---
 		{name: "scan_username", title: "Scan username", lookup: true,
-			description: "Check which online services have an account with this username. Returns found accounts with profile details. Does not store anything; use propose_account for relevant hits.",
+			description: "Check which online services have an account with this username. Returns found accounts with profile details. Does not store anything; use propose_account for relevant hits. Besides seekr's own services, the user may have enabled site lists from Sherlock, Maigret or WhatsMyName (hundreds of sites, slower; their results are less reliable).",
 			schema: obj([]string{"username"}, map[string]any{"username": str("Username without @"),
-				"services": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Limit to these service names"}}),
+				"services": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Limit to these service names"},
+				"sources": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"builtin", "whatsmyname", "sherlock", "maigret"}},
+					"description": "Limit to services from these sources; default all enabled"}}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				p := "/tools/username/" + pe(strings.TrimPrefix(argStr(a, "username"), "@"))
 				if svcs, ok := a["services"].([]any); ok && len(svcs) > 0 {
@@ -435,6 +438,14 @@ func mcpTools() []mcpTool {
 						}
 					}
 					p += "?services=" + url.QueryEscape(strings.Join(names, ","))
+				} else if srcs, ok := a["sources"].([]any); ok && len(srcs) > 0 {
+					var names []string
+					for _, s := range srcs {
+						if n, ok := s.(string); ok {
+							names = append(names, n)
+						}
+					}
+					p += "?sources=" + url.QueryEscape(strings.Join(names, ","))
 				}
 				v, err := m.get(ctx, p)
 				if err != nil {
@@ -463,6 +474,90 @@ func mcpTools() []mcpTool {
 				"region": str("Default region like US or DE for numbers without country code")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.get(ctx, "/tools/phone/"+pe(argStr(a, "number"))+"?region="+url.QueryEscape(argStr(a, "region")))
+			}},
+		{name: "document_metadata", title: "Document metadata", lookup: true,
+			description: "Download a document (PDF, Word/Excel/PowerPoint, OpenDocument or image) and read its metadata: authors, editors, company, software, dates, document IDs, EXIF/GPS.",
+			schema:      obj([]string{"url"}, map[string]any{"url": str("Document URL")}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				return m.do(ctx, "POST", "/tools/document", map[string]any{"url": argStr(a, "url")})
+			}},
+		{name: "search_code_and_pastes", title: "Search code and pastes", lookup: true,
+			description: "Search public source code (GitHub, grep.app) and Pastebin dumps (psbdmp) for an exact term such as an email address, username or domain. Matches are often noise for common terms.",
+			schema:      obj([]string{"term"}, map[string]any{"term": str("Exact term, at least 4 characters")}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				return m.get(ctx, "/tools/code?q="+url.QueryEscape(argStr(a, "term")))
+			}},
+		{name: "social_connections", title: "Social connections", lookup: true,
+			description: "Followers, following and mutual connections of a Mastodon (user@instance), Bluesky (handle) or GitHub (login) account. 'known' lists connections that belong to people already in seekr; use them to suggest relations.",
+			schema: obj([]string{"network", "handle"}, map[string]any{
+				"network":   map[string]any{"type": "string", "enum": []string{"mastodon", "bluesky", "github"}},
+				"handle":    str("Account handle or profile URL"),
+				"person_id": str("Optional person the account belongs to (uses the case proxy)")}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				return m.get(ctx, "/tools/social/"+pe(argStr(a, "network"))+"?handle="+url.QueryEscape(argStr(a, "handle"))+"&person_id="+url.QueryEscape(argStr(a, "person_id")))
+			}},
+		{name: "sun_position", title: "Sun position and shadows",
+			description: "Sun azimuth and elevation over a day for a place, sunrise/sunset, and (given a measured shadow direction and/or length ratio) the times of day that fit. Useful to check when or where a photo was taken.",
+			schema: obj([]string{"lat", "lon", "date"}, map[string]any{
+				"lat": map[string]any{"type": "number"}, "lon": map[string]any{"type": "number"},
+				"date":           str("YYYY-MM-DD"),
+				"tz":             str("IANA time zone, e.g. Europe/Berlin (default UTC)"),
+				"time":           str("Optional local time HH:MM to get the position at"),
+				"shadow_azimuth": map[string]any{"type": "number", "description": "Direction a vertical object's shadow points to, degrees clockwise from north"},
+				"shadow_ratio":   map[string]any{"type": "number", "description": "Shadow length divided by object height"}}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				q := url.Values{}
+				for _, k := range []string{"lat", "lon", "shadow_azimuth", "shadow_ratio"} {
+					if v, ok := a[k].(float64); ok {
+						q.Set(k, strconv.FormatFloat(v, 'f', -1, 64))
+					}
+				}
+				for _, k := range []string{"date", "tz", "time"} {
+					if v := argStr(a, k); v != "" {
+						q.Set(k, v)
+					}
+				}
+				q.Set("step", "30")
+				return m.get(ctx, "/tools/sun?"+q.Encode())
+			}},
+		{name: "list_external_tools", title: "List external tools",
+			description: "OSINT programs that seekr can run on this machine (Sherlock, Maigret, holehe, GHunt, PhoneInfoga, theHarvester, subfinder, Amass, ExifTool, SpiderFoot) and whether each is installed.",
+			schema:      obj(nil, map[string]any{}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				return m.get(ctx, "/external")
+			}},
+		{name: "run_external_tool", title: "Run external tool", lookup: true,
+			description: "Run an installed external OSINT tool (see list_external_tools) on a username, email, phone number, domain or IP. Waits up to 90 seconds; slower runs keep going and can be checked with get_external_run. Results are not stored; use save_external_run to add them to a person as suggestions.",
+			schema: obj([]string{"tool", "input"}, map[string]any{"tool": str("Tool id, e.g. holehe"), "input": str("Input for the tool"),
+				"person_id": str("Optional person the run is about (uses the case proxy)")}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				v, err := m.do(ctx, "POST", "/external/"+pe(argStr(a, "tool"))+"/run", map[string]any{"input": argStr(a, "input"), "person_id": argStr(a, "person_id")})
+				if err != nil {
+					return nil, err
+				}
+				id, _ := v.(map[string]any)["id"].(string)
+				run, ok := m.s.waitExternal(ctx, id, 90*time.Second)
+				if !ok {
+					return v, nil
+				}
+				return run, nil
+			}},
+		{name: "get_external_run", title: "Get external tool run",
+			description: "Status and results of an external tool run.",
+			schema:      obj([]string{"run_id"}, map[string]any{"run_id": str("Run id from run_external_tool")}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				return m.get(ctx, "/external/runs/"+pe(argStr(a, "run_id")))
+			}},
+		{name: "save_external_run", title: "Save external tool results", write: true,
+			description: "Add the accounts and identifiers found by an external tool run to a person. They are stored as suggestions for the user to review. Pass indexes to save only some.",
+			schema: obj([]string{"run_id", "person_id"}, map[string]any{"run_id": str("Run id"), "person_id": str("Person id"),
+				"accounts": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Indexes of accounts to save; omit both lists to save everything"},
+				"items":    map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Indexes of identifiers to save"}}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				_, hasA := a["accounts"]
+				_, hasI := a["items"]
+				body := map[string]any{"person_id": argStr(a, "person_id"), "accounts": a["accounts"], "items": a["items"], "all": !hasA && !hasI, "proposed_by": "ai:" + m.client}
+				return m.do(ctx, "POST", "/external/runs/"+pe(argStr(a, "run_id"))+"/save", body)
 			}},
 		{name: "lookup_ip", title: "IP lookup", lookup: true,
 			description: "Geolocation, network owner (RDAP) and reverse DNS of an IP address.",

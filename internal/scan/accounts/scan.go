@@ -143,7 +143,7 @@ func (sc *Scanner) check(ctx context.Context, s *Service, username string) Resul
 	if err != nil {
 		return fail(simplifyErr(err))
 	}
-	found, err := s.evaluate(resp, username)
+	found, err := s.evaluateURL(resp, username, checkURL)
 	if err != nil {
 		return fail(err)
 	}
@@ -164,6 +164,15 @@ func (sc *Scanner) check(ctx context.Context, s *Service, username string) Resul
 	return res
 }
 
+// normURL compares URLs loosely: scheme, a leading www. and a trailing
+// slash do not matter, and neither does letter case.
+func normURL(u string) string {
+	u = strings.ToLower(u)
+	u = strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
+	u = strings.TrimPrefix(u, "www.")
+	return strings.TrimRight(u, "/")
+}
+
 func simplifyErr(err error) error {
 	msg := err.Error()
 	switch {
@@ -178,6 +187,15 @@ func simplifyErr(err error) error {
 }
 
 func (s *Service) evaluate(resp *httpx.Response, username string) (bool, error) {
+	return s.evaluateURL(resp, username, "")
+}
+
+func (s *Service) evaluateURL(resp *httpx.Response, username, requested string) (bool, error) {
+	for pat, msg := range s.Errors {
+		if pat != "" && bytes.Contains(resp.Body, []byte(pat)) {
+			return false, fmt.Errorf("%s", msg)
+		}
+	}
 	if !slices.Contains(s.Exists.Status, resp.StatusCode) {
 		switch resp.StatusCode {
 		case 429:
@@ -212,7 +230,26 @@ func (s *Service) evaluate(resp *httpx.Response, username string) (bool, error) 
 			return false, nil
 		}
 	}
+	if len(s.Exists.BodyAny) > 0 {
+		any := false
+		for i := range s.Exists.BodyAny {
+			p, err := s.render(fmt.Sprintf("any:%d", i), username)
+			if err != nil {
+				return false, err
+			}
+			if strings.Contains(bodyStr, p) {
+				any = true
+				break
+			}
+		}
+		if !any {
+			return false, nil
+		}
+	}
 	if s.Exists.FinalURLAbsent != "" && strings.Contains(resp.FinalURL, s.Exists.FinalURLAbsent) {
+		return false, nil
+	}
+	if s.Exists.SameURL && requested != "" && resp.FinalURL != "" && normURL(resp.FinalURL) != normURL(requested) {
 		return false, nil
 	}
 	if s.Exists.JSONPath != "" {

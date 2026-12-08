@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/seekr-osint/seekr/internal/scan/email"
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
 	"github.com/seekr-osint/seekr/internal/scan/netintel"
+	"github.com/seekr-osint/seekr/internal/scan/sitelists"
 	"github.com/seekr-osint/seekr/internal/scan/tools"
 	"github.com/seekr-osint/seekr/internal/store"
 )
@@ -38,6 +40,8 @@ type Server struct {
 	Frontend fs.FS
 	// ServicesFile is the path of the user's custom services.json.
 	ServicesFile string
+	// SiteListsDir holds downloaded site lists (Sherlock, Maigret, ...).
+	SiteListsDir string
 	Log          *slog.Logger
 
 	HTTP     *httpx.Client
@@ -51,10 +55,12 @@ type Server struct {
 	mu        sync.RWMutex
 	registry  *accounts.Registry
 	customErr string
+	listState []sitelists.Status
 
 	proxyClients map[string]*clientSet
 	mcpLimiter   *rateLimiter
 	monitorMu    sync.Mutex
+	ext          *extRuns
 }
 
 // New builds a server from config.
@@ -86,34 +92,58 @@ func New(st *store.Store, cfg config.Config, version string, frontend fs.FS) (*S
 	}
 	if dir, err := config.Dir(); err == nil {
 		s.ServicesFile = filepath.Join(dir, "services.json")
+		s.SiteListsDir = filepath.Join(dir, "sitelists")
 	}
 	s.loadCustomServices()
 	return s, nil
 }
 
-// loadCustomServices merges the user's services.json into the registry.
+// loadCustomServices builds the service registry: built-in services, the
+// user's services.json on top, then the enabled site lists for sites that
+// are not covered yet.
 func (s *Server) loadCustomServices() {
+	reg, customErr := s.builtin, ""
+	if s.ServicesFile != "" {
+		b, err := os.ReadFile(s.ServicesFile)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+		case err != nil:
+			customErr = err.Error()
+		default:
+			custom, err := accounts.Parse(b, true)
+			if err != nil {
+				customErr = err.Error()
+				s.Log.Warn("ignoring invalid custom services", "file", s.ServicesFile, "err", err)
+			} else {
+				reg = reg.Merge(custom)
+			}
+		}
+	}
+	var state []sitelists.Status
+	if s.SiteListsDir != "" {
+		reg, state = sitelists.Load(s.SiteListsDir, reg, s.siteListOptions(context.Background()))
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.registry, s.customErr = s.builtin, ""
-	if s.ServicesFile == "" {
-		return
+	s.registry, s.customErr, s.listState = reg, customErr, state
+	s.mu.Unlock()
+}
+
+func (s *Server) siteListOptions(ctx context.Context) sitelists.Options {
+	o := sitelists.Options{
+		Enabled:    map[string]bool{},
+		NSFW:       s.Store.GetSetting(ctx, "sitelist_nsfw", "") == "true",
+		Protected:  s.Store.GetSetting(ctx, "sitelist_protected", "") == "true",
+		MaigretTop: 500,
 	}
-	b, err := os.ReadFile(s.ServicesFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return
+	if v := s.Store.GetSetting(ctx, "sitelist_maigret_top", ""); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			o.MaigretTop = n
+		}
 	}
-	if err != nil {
-		s.customErr = err.Error()
-		return
+	for _, l := range sitelists.Lists {
+		o.Enabled[l.ID] = s.Store.GetSetting(ctx, "sitelist_"+l.ID, "") == "true"
 	}
-	custom, err := accounts.Parse(b, true)
-	if err != nil {
-		s.customErr = err.Error()
-		s.Log.Warn("ignoring invalid custom services", "file", s.ServicesFile, "err", err)
-		return
-	}
-	s.registry = s.builtin.Merge(custom)
+	return o
 }
 
 func (s *Server) services() *accounts.Registry {
@@ -176,6 +206,8 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/config", s.handleGetConfig)
 		r.Put("/config", s.handlePutConfig)
 		r.Put("/services/custom", s.handlePutCustomServices)
+		r.Post("/services/lists/{id}/update", s.handleUpdateSiteList)
+		r.Delete("/services/lists/{id}", s.handleDeleteSiteList)
 		r.Get("/audit", s.handleAudit)
 	})
 	r.Post("/auth/password", s.handleChangePassword)
@@ -298,6 +330,13 @@ func (s *Server) routes(r chi.Router) {
 	r.Get("/settings", s.handleGetSettings)
 	r.Get("/services", s.handleListServices)
 	r.Get("/services/health", s.handleServiceHealth)
+	r.Get("/services/lists", s.handleSiteLists)
+	r.Get("/external", s.handleListExternalTools)
+	r.Post("/external/{tool}/run", s.handleRunExternal)
+	r.Get("/external/runs", s.handleListExternalRuns)
+	r.Get("/external/runs/{id}", s.handleGetExternalRun)
+	r.Delete("/external/runs/{id}", s.handleCancelExternalRun)
+	r.Post("/external/runs/{id}/save", s.handleSaveExternalRun)
 	r.Get("/services/custom", s.handleGetCustomServices)
 	r.Get("/transforms", s.handleListTransforms)
 	r.Get("/update", s.handleUpdateCheck)
@@ -322,6 +361,10 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/company", s.handleToolCompany)
 		r.Get("/leaks", s.handleToolLeaks)
 		r.Post("/image", s.handleToolImage)
+		r.Post("/document", s.handleToolDocument)
+		r.Get("/code", s.handleToolCode)
+		r.Get("/social/{network}", s.handleToolSocial)
+		r.Get("/sun", s.handleToolSun)
 	})
 }
 

@@ -40,6 +40,15 @@ type Service struct {
 	Test string `json:"test,omitempty"`
 	// Custom is set for services loaded from the user's services.json.
 	Custom bool `json:"custom,omitempty"`
+	// Source names where the definition comes from: "" for built-in and
+	// custom services, otherwise an imported site list (sherlock, maigret,
+	// whatsmyname).
+	Source string `json:"source,omitempty"`
+	// NSFW marks adult sites; site lists skip them unless enabled.
+	NSFW bool `json:"nsfw,omitempty"`
+	// Errors maps body substrings to an error message: when a response
+	// contains one, the check failed (login wall, rate limit, ...).
+	Errors map[string]string `json:"errors,omitempty"`
 
 	usernameRe *regexp.Regexp
 	tmpl       map[string]*template.Template
@@ -53,6 +62,10 @@ type Exists struct {
 	BodyContains []string `json:"body_contains,omitempty"`
 	// No pattern may occur in the body.
 	BodyAbsent []string `json:"body_absent,omitempty"`
+	// At least one pattern must occur in the body.
+	BodyAny []string `json:"body_any,omitempty"`
+	// The request must not be redirected elsewhere.
+	SameURL bool `json:"same_url,omitempty"`
 	// The JSON value at this path must be present and non-empty.
 	JSONPath string `json:"json_path,omitempty"`
 	// The final URL (after redirects) must not contain this string.
@@ -148,6 +161,11 @@ func (s *Service) compile() error {
 			return err
 		}
 	}
+	for i, v := range s.Exists.BodyAny {
+		if err := add(fmt.Sprintf("any:%d", i), v); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -209,6 +227,25 @@ func Parse(data []byte, custom bool) (*Registry, error) {
 	return r, nil
 }
 
+// Compile builds a registry from services that are not compiled yet,
+// skipping invalid ones and later duplicates (by name). It returns the
+// number of skipped services.
+func Compile(list []*Service) (*Registry, int) {
+	r := &Registry{}
+	seen := map[string]bool{}
+	skipped := 0
+	for _, s := range list {
+		key := strings.ToLower(s.Name)
+		if seen[key] || s.compile() != nil {
+			skipped++
+			continue
+		}
+		seen[key] = true
+		r.services = append(r.services, s)
+	}
+	return r, skipped
+}
+
 // Merge returns a registry with the services of r and o; services in o
 // replace services of r with the same name.
 func (r *Registry) Merge(o *Registry) *Registry {
@@ -232,6 +269,51 @@ func (r *Registry) Merge(o *Registry) *Registry {
 	})
 	return out
 }
+
+// AddMissing returns a registry with the services of r plus those of o
+// that r does not already have, by name or by profile URL (services of o
+// sharing a profile URL with each other are all kept). It is used for
+// imported site lists, which must never replace built-in or custom
+// services.
+func (r *Registry) AddMissing(o *Registry) *Registry {
+	out := &Registry{services: append([]*Service(nil), r.services...)}
+	names, urls := map[string]bool{}, map[string]bool{}
+	for _, s := range r.services {
+		names[strings.ToLower(s.Name)] = true
+		urls[URLKey(s.URL)] = true
+	}
+	if o != nil {
+		for _, s := range o.services {
+			n, u := strings.ToLower(s.Name), URLKey(s.URL)
+			if names[n] || urls[u] {
+				continue
+			}
+			names[n] = true
+			out.services = append(out.services, s)
+		}
+	}
+	sort.SliceStable(out.services, func(i, j int) bool {
+		return strings.ToLower(out.services[i].Name) < strings.ToLower(out.services[j].Name)
+	})
+	return out
+}
+
+// URLKey normalizes a profile URL template for duplicate detection: host
+// without www., path with the username placeholder replaced by *.
+func URLKey(tmpl string) string {
+	t := strings.ToLower(tmpl)
+	if i := strings.Index(t, "{{"); i >= 0 {
+		if j := strings.Index(t[i:], "}}"); j >= 0 {
+			t = t[:i] + "*" + t[i+j+2:]
+		}
+	}
+	t = strings.TrimPrefix(strings.TrimPrefix(t, "https://"), "http://")
+	t = strings.TrimPrefix(t, "www.")
+	return strings.TrimRight(t, "/")
+}
+
+// Len returns the number of services.
+func (r *Registry) Len() int { return len(r.services) }
 
 // Services returns all services.
 func (r *Registry) Services() []*Service { return r.services }

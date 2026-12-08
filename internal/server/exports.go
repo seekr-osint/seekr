@@ -500,9 +500,14 @@ func (s *Server) handleImportResults(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	nAcc, nItems := s.storeImported(ctx, personID, res, format, format+" import")
+	writeJSON(w, http.StatusOK, map[string]any{"format": format, "accounts": nAcc, "items": nItems})
+}
+
+// storeImported saves accounts (as found, waiting for review) and
+// identifiers (as suggestions) from another tool to a person.
+func (s *Server) storeImported(ctx context.Context, personID string, res importedResults, from, source string) (nAcc, nItems int) {
 	hostService := s.hostServiceMap()
-	out := map[string]any{"format": format, "accounts": 0, "items": 0}
-	nAcc, nItems := 0, 0
 	for _, a := range res.accounts {
 		a.PersonID, a.Status = personID, store.AccountFound
 		if a.Service == "" {
@@ -520,15 +525,18 @@ func (s *Server) handleImportResults(w http.ResponseWriter, r *http.Request) {
 		if a.Data == nil {
 			a.Data = store.JSONMap{}
 		}
-		a.Data["imported_from"] = format
+		a.Data["imported_from"] = from
 		if err := s.Store.UpsertAccount(ctx, &a); err == nil {
 			nAcc++
 		}
 	}
 	for _, it := range res.items {
-		it.PersonID, it.Status, it.Source = personID, store.ItemSuggested, format+" import"
+		it.PersonID, it.Status, it.Source = personID, store.ItemSuggested, source
 		if it.Confidence == 0 {
 			it.Confidence = 50
+		}
+		if it.Data == nil {
+			it.Data = store.JSONMap{}
 		}
 		if msg := s.normalizeItem(ctx, &it); msg != "" {
 			continue
@@ -540,9 +548,8 @@ func (s *Server) handleImportResults(w http.ResponseWriter, r *http.Request) {
 			nItems++
 		}
 	}
-	out["accounts"], out["items"] = nAcc, nItems
 	s.Store.TouchPerson(ctx, personID)
-	writeJSON(w, http.StatusOK, out)
+	return nAcc, nItems
 }
 
 type importedResults struct {

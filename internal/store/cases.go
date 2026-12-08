@@ -368,6 +368,21 @@ func (s *Store) CreateCaseEvent(ctx context.Context, e *CaseEvent) error {
 	return err
 }
 
+// AddCaseEventForPerson adds a timeline entry about a person to each of
+// the person's open cases.
+func (s *Store) AddCaseEventForPerson(ctx context.Context, personID, title string) {
+	cases, err := s.PersonCases(ctx, personID)
+	if err != nil {
+		return
+	}
+	for _, c := range cases {
+		if c.Status != "open" {
+			continue
+		}
+		s.CreateCaseEvent(ctx, &CaseEvent{CaseID: c.ID, PersonID: personID, Date: now()[:10], Title: title})
+	}
+}
+
 // DeleteCaseEvent removes a timeline entry.
 func (s *Store) DeleteCaseEvent(ctx context.Context, caseID, id string) error {
 	return affected(s.db.ExecContext(ctx, `DELETE FROM case_events WHERE id=? AND case_id=?`, id, caseID))

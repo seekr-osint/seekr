@@ -190,7 +190,8 @@ func (s *Server) handleMap(w http.ResponseWriter, r *http.Request) {
 			Latitude: g.Latitude, Longitude: g.Longitude, City: g.City, Country: g.Country, Org: org,
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"points": points, "pending": pending})
+	photos, places := s.mapExtras(ctx, r, names)
+	writeJSON(w, http.StatusOK, map[string]any{"points": points, "pending": pending, "photos": photos, "places": places})
 }
 
 // --- settings ---------------------------------------------------------------
@@ -207,6 +208,9 @@ var settingKeys = map[string]bool{
 	"censys_secret": true, "intelx_key": true, "intelx_host": true, "opencorporates_token": true,
 	// automation limits
 	"mcp_lookups_per_minute": true, "transform_max_depth": true, "transform_max_lookups": true,
+	// site lists
+	"sitelist_sherlock": true, "sitelist_maigret": true, "sitelist_whatsmyname": true,
+	"sitelist_nsfw": true, "sitelist_protected": true, "sitelist_maigret_top": true,
 }
 
 var secretSettings = map[string]bool{
@@ -249,7 +253,11 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
+	reload := false
 	for k, v := range body {
+		if strings.HasPrefix(k, "sitelist_") {
+			reload = true
+		}
 		if !settingKeys[k] {
 			writeError(w, http.StatusBadRequest, "unknown setting "+k)
 			return
@@ -272,6 +280,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			s.writeStoreError(w, err)
 			return
 		}
+	}
+	if reload {
+		s.loadCustomServices()
 	}
 	s.handleGetSettings(w, r)
 }
@@ -318,10 +329,12 @@ func (s *Server) handleListServices(w http.ResponseWriter, r *http.Request) {
 		Category string `json:"category"`
 		URL      string `json:"url"`
 		Custom   bool   `json:"custom"`
+		Source   string `json:"source,omitempty"`
+		NSFW     bool   `json:"nsfw,omitempty"`
 	}
 	out := []svc{}
 	for _, x := range s.services().Services() {
-		out = append(out, svc{Name: x.Name, Category: x.Category, URL: x.URL, Custom: x.Custom})
+		out = append(out, svc{Name: x.Name, Category: x.Category, URL: x.URL, Custom: x.Custom, Source: x.Source, NSFW: x.NSFW})
 	}
 	s.mu.RLock()
 	cerr := s.customErr
