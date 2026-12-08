@@ -1,0 +1,411 @@
+[
+  {
+    "name": "GitHub",
+    "category": "development",
+    "url": "https://github.com/{{pathesc .Username}}",
+    "check_url": "https://api.github.com/users/{{pathesc .Username}}",
+    "headers": {"Accept": "application/vnd.github+json"},
+    "username_regex": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+    "exists": {"status": [200], "json_path": "login"},
+    "info": {
+      "display_name": "json:name",
+      "bio": "json:bio",
+      "avatar": "json:avatar_url",
+      "fields": {
+        "location": "json:location", "company": "json:company", "blog": "json:blog",
+        "twitter": "json:twitter_username", "followers": "json:followers", "following": "json:following",
+        "public_repos": "json:public_repos", "created": "json:created_at", "updated": "json:updated_at",
+        "email": "json:email", "id": "json:id"
+      }
+    },
+    "test": "torvalds"
+  },
+  {
+    "name": "GitLab",
+    "category": "development",
+    "url": "https://gitlab.com/{{pathesc .Username}}",
+    "check_url": "https://gitlab.com/api/v4/users?username={{urlquery .Username}}",
+    "exists": {"json_path": "0.username"},
+    "info": {"display_name": "json:0.name", "avatar": "json:0.avatar_url", "fields": {"id": "json:0.id", "state": "json:0.state"}},
+    "test": "dzaporozhets"
+  },
+  {
+    "name": "Codeberg",
+    "category": "development",
+    "url": "https://codeberg.org/{{pathesc .Username}}",
+    "check_url": "https://codeberg.org/api/v1/users/{{pathesc .Username}}",
+    "exists": {"json_path": "login"},
+    "info": {
+      "display_name": "json:full_name", "bio": "json:description", "avatar": "json:avatar_url",
+      "fields": {"location": "json:location", "website": "json:website", "created": "json:created", "followers": "json:followers_count"}
+    },
+    "test": "fnetx"
+  },
+  {
+    "name": "SourceHut",
+    "category": "development",
+    "url": "https://sr.ht/~{{pathesc .Username}}/",
+    "exists": {"status": [200]},
+    "test": "sircmpwn"
+  },
+  {
+    "name": "Docker Hub",
+    "category": "development",
+    "url": "https://hub.docker.com/u/{{pathesc .Username}}",
+    "check_url": "https://hub.docker.com/v2/users/{{pathesc .Username}}/",
+    "exists": {"json_path": "username"},
+    "info": {
+      "display_name": "json:full_name", "avatar": "json:gravatar_url",
+      "fields": {"location": "json:location", "company": "json:company", "created": "json:date_joined", "website": "json:profile_url"}
+    },
+    "test": "bitnami"
+  },
+  {
+    "name": "npm",
+    "category": "development",
+    "url": "https://www.npmjs.com/~{{pathesc .Username}}",
+    "check_url": "https://registry.npmjs.org/-/v1/search?text=maintainer:{{urlquery .Username}}&size=1",
+    "exists": {"json_path": "objects.0"},
+    "info": {"fields": {"packages": "json:total"}},
+    "test": "sindresorhus"
+  },
+  {
+    "name": "DEV Community",
+    "category": "development",
+    "url": "https://dev.to/{{pathesc .Username}}",
+    "check_url": "https://dev.to/api/users/by_username?url={{urlquery .Username}}",
+    "exists": {"json_path": "username"},
+    "info": {
+      "display_name": "json:name", "bio": "json:summary", "avatar": "json:profile_image",
+      "fields": {"location": "json:location", "website": "json:website_url", "created": "json:joined_at",
+        "github": "json:github_username", "twitter": "json:twitter_username"}
+    },
+    "test": "ben"
+  },
+  {
+    "name": "Codewars",
+    "category": "development",
+    "url": "https://www.codewars.com/users/{{pathesc .Username}}",
+    "check_url": "https://www.codewars.com/api/v1/users/{{pathesc .Username}}",
+    "exists": {"json_path": "username"},
+    "info": {"display_name": "json:name", "fields": {"clan": "json:clan", "honor": "json:honor", "rank": "json:ranks.overall.name"}},
+    "test": "g964"
+  },
+  {
+    "name": "Hacker News",
+    "category": "community",
+    "url": "https://news.ycombinator.com/user?id={{urlquery .Username}}",
+    "check_url": "https://hacker-news.firebaseio.com/v0/user/{{pathesc .Username}}.json",
+    "exists": {"json_path": "id"},
+    "info": {"bio": "json:about", "fields": {"karma": "json:karma", "created_unix": "json:created"}},
+    "test": "pg"
+  },
+  {
+    "name": "Lobsters",
+    "category": "community",
+    "url": "https://lobste.rs/~{{pathesc .Username}}",
+    "check_url": "https://lobste.rs/~{{pathesc .Username}}.json",
+    "exists": {"json_path": "username"},
+    "info": {"bio": "json:about", "fields": {"karma": "json:karma", "created": "json:created_at", "github": "json:github_username"}},
+    "test": "pushcx"
+  },
+  {
+    "name": "Reddit",
+    "category": "community",
+    "url": "https://www.reddit.com/user/{{pathesc .Username}}",
+    "check_url": "https://www.reddit.com/user/{{pathesc .Username}}/about.json",
+    "username_regex": "^[A-Za-z0-9_-]{3,20}$",
+    "exists": {"status": [200], "json_path": "data.name"},
+    "info": {
+      "display_name": "json:data.subreddit.title", "bio": "json:data.subreddit.public_description",
+      "avatar": "json:data.icon_img",
+      "fields": {"karma": "json:data.total_karma", "created_unix": "json:data.created_utc", "suspended": "json:data.is_suspended"}
+    },
+    "test": "spez"
+  },
+  {
+    "name": "Keybase",
+    "category": "community",
+    "url": "https://keybase.io/{{pathesc .Username}}",
+    "check_url": "https://keybase.io/_/api/1.0/user/lookup.json?usernames={{urlquery .Username}}",
+    "exists": {"status": [200, 404], "json_path": "them.0.basics.username"},
+    "info": {
+      "display_name": "json:them.0.profile.full_name", "bio": "json:them.0.profile.bio",
+      "avatar": "json:them.0.pictures.primary.url",
+      "fields": {"location": "json:them.0.profile.location", "created_unix": "json:them.0.basics.ctime"}
+    },
+    "test": "chris"
+  },
+  {
+    "name": "Mastodon (mastodon.social)",
+    "category": "social",
+    "url": "https://mastodon.social/@{{pathesc .Username}}",
+    "check_url": "https://mastodon.social/api/v1/accounts/lookup?acct={{urlquery .Username}}",
+    "exists": {"json_path": "id"},
+    "info": {
+      "display_name": "json:display_name", "bio": "json:note", "avatar": "json:avatar",
+      "fields": {"followers": "json:followers_count", "following": "json:following_count", "posts": "json:statuses_count", "created": "json:created_at"}
+    },
+    "test": "Gargron"
+  },
+  {
+    "name": "Bluesky",
+    "category": "social",
+    "url": "https://bsky.app/profile/{{lower .Username}}.bsky.social",
+    "check_url": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor={{urlquery (lower .Username)}}.bsky.social",
+    "username_regex": "^[A-Za-z0-9-]{3,18}$",
+    "exists": {"json_path": "did"},
+    "info": {
+      "display_name": "json:displayName", "bio": "json:description", "avatar": "json:avatar",
+      "fields": {"followers": "json:followersCount", "following": "json:followsCount", "posts": "json:postsCount", "created": "json:createdAt", "did": "json:did"}
+    },
+    "test": "jay"
+  },
+  {
+    "name": "Telegram",
+    "category": "social",
+    "url": "https://t.me/{{pathesc .Username}}",
+    "username_regex": "^[A-Za-z][A-Za-z0-9_]{4,31}$",
+    "exists": {
+      "status": [200],
+      "body_contains": ["tgme_page_title"],
+      "body_absent": ["<title>Telegram Messenger</title>", "If you have <strong>Telegram</strong>, you can contact <a class=\"tgme_username_link\""]
+    },
+    "info": {"display_name": "meta:og:title", "bio": "meta:og:description", "avatar": "meta:og:image", "fields": {"members": "css:.tgme_page_extra"}},
+    "test": "durov"
+  },
+  {
+    "name": "Instagram",
+    "category": "social",
+    "url": "https://www.instagram.com/{{pathesc .Username}}/",
+    "check_url": "https://i.instagram.com/api/v1/users/web_profile_info/?username={{urlquery .Username}}",
+    "headers": {"X-IG-App-ID": "936619743392459"},
+    "username_regex": "^[A-Za-z0-9_.]{1,30}$",
+    "exists": {"json_path": "data.user.username"},
+    "info": {
+      "display_name": "json:data.user.full_name", "bio": "json:data.user.biography",
+      "avatar": "json:data.user.profile_pic_url_hd || json:data.user.profile_pic_url",
+      "fields": {"followers": "json:data.user.edge_followed_by.count", "following": "json:data.user.edge_follow.count",
+        "private": "json:data.user.is_private", "website": "json:data.user.external_url", "id": "json:data.user.id"}
+    },
+    "test": "instagram"
+  },
+  {
+    "name": "TikTok",
+    "category": "social",
+    "url": "https://www.tiktok.com/@{{pathesc .Username}}",
+    "username_regex": "^[A-Za-z0-9_.]{2,24}$",
+    "exists": {"status": [200], "body_contains": ["\"uniqueId\":\"{{lower .Username}}\""]},
+    "info": {
+      "display_name": "regex:\"nickname\":\"([^\"]*)\"",
+      "bio": "regex:\"signature\":\"((?:[^\"\\\\]|\\\\.)*)\"",
+      "avatar": "regex:\"avatarLarger\":\"([^\"]*)\"",
+      "fields": {"followers": "regex:\"followerCount\":(\\d+)", "likes": "regex:\"heartCount\":(\\d+)", "id": "regex:\"id\":\"(\\d+)\""}
+    },
+    "test": "khaby.lame"
+  },
+  {
+    "name": "Snapchat",
+    "category": "social",
+    "url": "https://www.snapchat.com/add/{{pathesc .Username}}",
+    "username_regex": "^[A-Za-z][A-Za-z0-9._-]{2,14}$",
+    "exists": {"status": [200]},
+    "info": {"display_name": "meta:og:title", "bio": "meta:og:description", "avatar": "meta:og:image"},
+    "test": "djkhaled305"
+  },
+  {
+    "name": "YouTube",
+    "category": "video",
+    "url": "https://www.youtube.com/@{{pathesc .Username}}",
+    "headers": {"Cookie": "SOCS=CAI; CONSENT=YES+1"},
+    "exists": {"status": [200], "final_url_absent": "consent."},
+    "info": {"display_name": "meta:og:title", "bio": "meta:og:description", "avatar": "meta:og:image",
+      "fields": {"channel_id": "meta:og:url || regex:\"channelId\":\"([^\"]+)\""}},
+    "test": "mrbeast"
+  },
+  {
+    "name": "Vimeo",
+    "category": "video",
+    "url": "https://vimeo.com/{{pathesc .Username}}",
+    "exists": {"status": [200]},
+    "info": {"display_name": "meta:og:title", "bio": "meta:og:description", "avatar": "meta:og:image"},
+    "test": "staff"
+  },
+  {
+    "name": "Odysee",
+    "category": "video",
+    "url": "https://odysee.com/@{{pathesc .Username}}",
+    "check_url": "https://api.na-backend.odysee.com/api/v1/proxy?m=resolve",
+    "method": "POST",
+    "body": "{\"jsonrpc\":\"2.0\",\"method\":\"resolve\",\"params\":{\"urls\":[\"lbry://@{{json .Username}}\"]},\"id\":1}",
+    "username_regex": "^[A-Za-z0-9_-]{1,64}$",
+    "exists": {"status": [200], "body_contains": ["\"claim_id\""]},
+    "info": {
+      "display_name": "regex:\"title\":\\s*\"((?:[^\"\\\\]|\\\\.)*)\"",
+      "bio": "regex:\"description\":\\s*\"((?:[^\"\\\\]|\\\\.)*)\"",
+      "avatar": "regex:\"thumbnail\":\\s*\\{\\s*\"url\":\\s*\"([^\"]+)\""
+    },
+    "test": "odysee"
+  },
+  {
+    "name": "SoundCloud",
+    "category": "music",
+    "url": "https://soundcloud.com/{{pathesc .Username}}",
+    "exists": {"status": [200]},
+    "info": {"display_name": "meta:og:title", "bio": "meta:og:description", "avatar": "meta:og:image"},
+    "test": "flume"
+  },
+  {
+    "name": "Last.fm",
+    "category": "music",
+    "url": "https://www.last.fm/user/{{pathesc .Username}}",
+    "exists": {"status": [200]},
+    "info": {"display_name": "meta:og:title", "avatar": "meta:og:image"},
+    "test": "rj"
+  },
+  {
+    "name": "Steam",
+    "category": "gaming",
+    "url": "https://steamcommunity.com/id/{{pathesc .Username}}",
+    "username_regex": "^[A-Za-z0-9_-]{2,32}$",
+    "exists": {"status": [200], "body_absent": ["The specified profile could not be found."]},
+    "info": {"display_name": "css:.actual_persona_name", "bio": "meta:og:description", "avatar": "meta:og:image",
+      "fields": {"real_name": "css:.header_real_name bdi", "level": "css:.friendPlayerLevelNum"}},
+    "test": "gabelogannewell"
+  },
+  {
+    "name": "chess.com",
+    "category": "gaming",
+    "url": "https://www.chess.com/member/{{pathesc .Username}}",
+    "check_url": "https://api.chess.com/pub/player/{{pathesc (lower .Username)}}",
+    "username_regex": "^[A-Za-z0-9_-]{3,25}$",
+    "exists": {"json_path": "username"},
+    "info": {"display_name": "json:name", "avatar": "json:avatar",
+      "fields": {"location": "json:location", "followers": "json:followers", "joined_unix": "json:joined", "last_online_unix": "json:last_online", "country": "json:country"}},
+    "test": "hikaru"
+  },
+  {
+    "name": "Lichess",
+    "category": "gaming",
+    "url": "https://lichess.org/@/{{pathesc .Username}}",
+    "check_url": "https://lichess.org/api/user/{{pathesc .Username}}",
+    "username_regex": "^[A-Za-z0-9_-]{2,30}$",
+    "exists": {"json_path": "id"},
+    "info": {"display_name": "json:profile.realName || json:profile.firstName", "bio": "json:profile.bio",
+      "fields": {"location": "json:profile.location", "country": "json:profile.flag", "created_unix_ms": "json:createdAt", "games": "json:count.all"}},
+    "test": "thibault"
+  },
+  {
+    "name": "Minecraft",
+    "category": "gaming",
+    "url": "https://namemc.com/profile/{{pathesc .Username}}",
+    "check_url": "https://api.mojang.com/users/profiles/minecraft/{{pathesc .Username}}",
+    "username_regex": "^[A-Za-z0-9_]{3,16}$",
+    "exists": {"json_path": "id"},
+    "info": {"display_name": "json:name", "fields": {"uuid": "json:id"}},
+    "test": "Notch"
+  },
+  {
+    "name": "Roblox",
+    "category": "gaming",
+    "url": "https://www.roblox.com/search/users?keyword={{urlquery .Username}}",
+    "check_url": "https://users.roblox.com/v1/usernames/users",
+    "method": "POST",
+    "body": "{\"usernames\":[\"{{json .Username}}\"],\"excludeBannedUsers\":false}",
+    "username_regex": "^[A-Za-z0-9_]{3,20}$",
+    "exists": {"json_path": "data.0.id"},
+    "info": {"display_name": "json:data.0.displayName", "fields": {"id": "json:data.0.id"}},
+    "test": "builderman"
+  },
+  {
+    "name": "Speedrun.com",
+    "category": "gaming",
+    "url": "https://www.speedrun.com/users/{{pathesc .Username}}",
+    "check_url": "https://www.speedrun.com/api/v1/users/{{pathesc .Username}}",
+    "exists": {"json_path": "data.id"},
+    "info": {"display_name": "json:data.names.international", "avatar": "json:data.assets.image.uri",
+      "fields": {"created": "json:data.signup", "country": "json:data.location.country.names.international"}},
+    "test": "cobaltdragon"
+  },
+  {
+    "name": "Duolingo",
+    "category": "other",
+    "url": "https://www.duolingo.com/profile/{{pathesc .Username}}",
+    "check_url": "https://www.duolingo.com/2017-06-30/users?username={{urlquery .Username}}",
+    "exists": {"json_path": "users.0.username"},
+    "info": {"display_name": "json:users.0.name", "bio": "json:users.0.bio",
+      "fields": {"streak": "json:users.0.streak", "created_unix": "json:users.0.creationDate", "id": "json:users.0.id"}},
+    "test": "luis"
+  },
+  {
+    "name": "Wikipedia",
+    "category": "other",
+    "url": "https://en.wikipedia.org/wiki/User:{{pathesc .Username}}",
+    "check_url": "https://en.wikipedia.org/w/api.php?action=query&list=users&usprop=registration|editcount|gender&format=json&ususers={{urlquery .Username}}",
+    "exists": {"json_path": "query.users.0.userid"},
+    "info": {"fields": {"edits": "json:query.users.0.editcount", "created": "json:query.users.0.registration", "gender": "json:query.users.0.gender"}},
+    "test": "Jimbo_Wales"
+  },
+  {
+    "name": "Gravatar",
+    "category": "other",
+    "url": "https://gravatar.com/{{pathesc .Username}}",
+    "check_url": "https://api.gravatar.com/v3/profiles/{{pathesc .Username}}",
+    "exists": {"json_path": "profile_url"},
+    "info": {"display_name": "json:display_name", "bio": "json:description", "avatar": "json:avatar_url",
+      "fields": {"location": "json:location", "job_title": "json:job_title", "company": "json:company", "pronouns": "json:pronouns"}},
+    "test": "beau"
+  },
+  {
+    "name": "Trello",
+    "category": "other",
+    "url": "https://trello.com/u/{{pathesc .Username}}",
+    "check_url": "https://trello.com/1/Members/{{pathesc .Username}}",
+    "exists": {"json_path": "id"},
+    "info": {"display_name": "json:fullName", "bio": "json:bio", "fields": {"id": "json:id"}},
+    "test": "trello"
+  },
+  {
+    "name": "Pastebin",
+    "category": "other",
+    "url": "https://pastebin.com/u/{{pathesc .Username}}",
+    "exists": {"status": [200]},
+    "info": {"avatar": "css:.user-icon img@src"},
+    "test": "admin"
+  },
+  {
+    "name": "Letterboxd",
+    "category": "other",
+    "url": "https://letterboxd.com/{{pathesc .Username}}/",
+    "exists": {"status": [200]},
+    "info": {"display_name": "meta:og:title", "bio": "meta:og:description", "avatar": "meta:og:image"},
+    "test": "dave"
+  },
+  {
+    "name": "MyAnimeList",
+    "category": "other",
+    "url": "https://myanimelist.net/profile/{{pathesc .Username}}",
+    "check_url": "https://api.jikan.moe/v4/users/{{pathesc .Username}}",
+    "exists": {"json_path": "data.username"},
+    "info": {"avatar": "json:data.images.jpg.image_url", "fields": {"location": "json:data.location", "joined": "json:data.joined", "gender": "json:data.gender", "birthday": "json:data.birthday"}},
+    "test": "Xinil"
+  },
+  {
+    "name": "Wattpad",
+    "category": "other",
+    "url": "https://www.wattpad.com/user/{{pathesc .Username}}",
+    "check_url": "https://www.wattpad.com/api/v3/users/{{pathesc .Username}}?fields=username,name,description,avatar,location,createDate,numFollowers",
+    "exists": {"json_path": "username"},
+    "info": {"display_name": "json:name", "bio": "json:description", "avatar": "json:avatar",
+      "fields": {"location": "json:location", "created": "json:createDate", "followers": "json:numFollowers"}},
+    "test": "wattpad"
+  },
+  {
+    "name": "Asciinema",
+    "category": "development",
+    "url": "https://asciinema.org/~{{pathesc .Username}}",
+    "exists": {"status": [200]},
+    "info": {"display_name": "css:h1", "avatar": "css:img.avatar@src"},
+    "test": "ku1ik"
+  }
+]

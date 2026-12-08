@@ -1,32 +1,21 @@
-# goreleaser
-dist
-result
+# build output
+/bin/
+/dist/
+/seekr
+/seekr.exe
+*.exe
 
-# Data Base and log files
-data
-**/seekr.log
+# frontend
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
 
-# Data Base for tests
-api/test-data
+# local data
+*.db
+*.db-wal
+*.db-shm
+/data/
 
-# Binaries
-seekr
-seekr.exe
-**/**.exe
-
-# Dev stuff
 .direnv
-
-cmd/seekr-cli/seekr-cli
-examples/plugins/**/**.bundle
-examples/plugins/**/plugin.so
-
-# Type scritp because java script sucks
-./web/dist
-./web/ts-gen/*
-Seekr.AppDir
-
-
-cmd/sbuild/sbuild
-
-web/ts-gen
+.idea
+.vscode
