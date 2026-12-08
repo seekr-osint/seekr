@@ -26,7 +26,7 @@ func (s *Server) handleListPeople(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, people)
+	writeJSON(w, http.StatusOK, visiblePeople(r, people))
 }
 
 func validatePerson(p *store.Person) string {
@@ -63,6 +63,17 @@ func (s *Server) handleGetPerson(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	rels := d.Relations[:0]
+	for _, rel := range d.Relations {
+		other := rel.OtherID
+		if !rel.Outgoing {
+			other = rel.PersonID
+		}
+		if s.canSeePerson(r, other) {
+			rels = append(rels, rel)
+		}
+	}
+	d.Relations = rels
 	writeJSON(w, http.StatusOK, d)
 }
 
@@ -235,15 +246,16 @@ func (s *Server) handleItemLookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var result any
+	cs := s.clientsFor(ctx, it.PersonID)
 	switch it.Kind {
 	case "email":
-		result = s.emailLookup(ctx).Run(ctx, it.Value)
+		result = s.enrichEmail(ctx, cs.emailLookup(s, ctx).Run(ctx, it.Value))
 	case "phone":
 		result = phone.Lookup(it.Value, s.Store.GetSetting(ctx, "phone_region", ""))
 	case "ip":
-		result = s.Net.LookupIP(ctx, it.Value)
+		result = s.enrichIP(ctx, cs.Net.LookupIP(ctx, it.Value))
 	case "domain", "website":
-		result = s.Net.LookupDomain(ctx, it.Value, false)
+		result = cs.Net.LookupDomain(ctx, it.Value, false)
 	default:
 		writeError(w, http.StatusBadRequest, "no lookup available for "+it.Kind+" items")
 		return
@@ -334,7 +346,7 @@ func (s *Server) handleScanPerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	svcs := s.selectServices(body.Services)
-	results := s.scanner().Scan(ctx, body.Username, svcs)
+	results := s.scannerFor(ctx, personID).Scan(ctx, body.Username, svcs)
 	for _, res := range results {
 		if res.Status != accounts.StatusFound {
 			continue
@@ -428,7 +440,7 @@ func (s *Server) handleRefreshAccount(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no scanner for service "+a.Service+"; add it to your custom services to enable refreshes")
 		return
 	}
-	res := s.scanner().Check(ctx, svc, a.Username)
+	res := s.scannerFor(ctx, a.PersonID).Check(ctx, svc, a.Username)
 	switch res.Status {
 	case accounts.StatusFound:
 		updated := resultToAccount(a.PersonID, res)
@@ -496,6 +508,7 @@ func (s *Server) handleSaveAccountAvatar(w http.ResponseWriter, r *http.Request)
 		s.writeStoreError(w, err)
 		return
 	}
+	s.analyzeMedia(ctx, m.ID, data)
 	s.setAvatarIfMissing(ctx, a.PersonID, m.ID)
 	writeJSON(w, http.StatusCreated, m)
 }
@@ -520,6 +533,10 @@ func (s *Server) handleCreateRelation(w http.ResponseWriter, r *http.Request) {
 	rel.Type = strings.TrimSpace(rel.Type)
 	if rel.Type == "" || rel.OtherID == "" {
 		writeError(w, http.StatusBadRequest, "type and other_id are required")
+		return
+	}
+	if !s.canSeePerson(r, rel.OtherID) {
+		writeError(w, http.StatusBadRequest, "referenced record does not exist")
 		return
 	}
 	if err := s.Store.CreateRelation(r.Context(), &rel); err != nil {
@@ -641,6 +658,10 @@ func (s *Server) handleCreateMembership(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "org_id and person_id are required")
 		return
 	}
+	if !s.canSeePerson(r, m.PersonID) {
+		writeError(w, http.StatusBadRequest, "referenced record does not exist")
+		return
+	}
 	if err := s.Store.CreateMembership(r.Context(), &m); err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -721,6 +742,7 @@ func (s *Server) handleUploadMedia(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	s.analyzeMedia(ctx, m.ID, data)
 	if setAvatar {
 		p, _ := s.Store.GetPerson(ctx, personID)
 		p.AvatarID = m.ID
@@ -772,7 +794,7 @@ func (s *Server) handleDeleteMedia(w http.ResponseWriter, r *http.Request) {
 // --- export / import --------------------------------------------------------
 
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
-	d, err := s.Store.Export(r.Context())
+	d, err := s.visibleDump(r)
 	if err != nil {
 		s.writeStoreError(w, err)
 		return

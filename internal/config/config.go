@@ -17,6 +17,7 @@ type Config struct {
 	General General `toml:"general" json:"general"`
 	Auth    Auth    `toml:"auth" json:"auth"`
 	Scan    Scan    `toml:"scan" json:"scan"`
+	Capture Capture `toml:"capture" json:"capture"`
 }
 
 type Server struct {
@@ -47,6 +48,15 @@ type Scan struct {
 	Proxy string `toml:"proxy" json:"proxy"`
 	// User agent sent with outgoing lookups.
 	UserAgent string `toml:"user_agent" json:"user_agent"`
+	// JitterMS adds a random delay of up to this many milliseconds before
+	// each outgoing request, so lookups look less like a burst.
+	JitterMS int `toml:"jitter_ms" json:"jitter_ms"`
+}
+
+type Capture struct {
+	// BrowserPath is a Chromium/Chrome binary used for evidence screenshots
+	// and PDF reports. Empty means search the usual locations.
+	BrowserPath string `toml:"browser_path" json:"browser_path"`
 }
 
 // Default returns the default configuration.

@@ -4,6 +4,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -24,6 +26,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/term"
 
+	"github.com/seekr-osint/seekr/internal/backup"
 	"github.com/seekr-osint/seekr/internal/config"
 	"github.com/seekr-osint/seekr/internal/scan/accounts"
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
@@ -43,6 +46,10 @@ Usage:
   seekr export [file]          export the database as JSON (stdout by default)
   seekr import <file>          import a seekr export or a legacy seekr database export
   seekr user add <name>        create a login user (for [auth] enabled = true)
+  seekr token create <name>    create an API token (for scripts and MCP over HTTP)
+  seekr mcp [flags]            run the MCP server for AI clients over stdio
+  seekr backup <file>          write an encrypted backup of the database
+  seekr restore <file>         restore an encrypted backup (seekr must not be running)
   seekr config init            write the default config file
   seekr config path            print config and data locations
   seekr version                print the version
@@ -68,6 +75,14 @@ func main() {
 		err = importCmd(args)
 	case "user":
 		err = userCmd(args)
+	case "token":
+		err = tokenCmd(args)
+	case "mcp":
+		err = mcpCmd(args)
+	case "backup":
+		err = backupCmd(args)
+	case "restore":
+		err = restoreCmd(args)
 	case "config":
 		err = configCmd(args)
 	case "version", "--version":
@@ -161,6 +176,7 @@ func serve(args []string) error {
 		defer cancel()
 		httpSrv.Shutdown(shutdown)
 	}()
+	srv.StartMonitors(ctx)
 	if *browser && web.FS() != nil {
 		go openBrowser(url)
 	}
@@ -355,7 +371,14 @@ func userCmd(args []string) error {
 }
 
 func readPassword() (string, error) {
-	fmt.Fprint(os.Stderr, "Password: ")
+	return readSecret("Password: ")
+}
+
+func readSecret(prompt string) (string, error) {
+	if v := os.Getenv("SEEKR_PASSPHRASE"); v != "" && strings.Contains(prompt, "assphrase") {
+		return v, nil
+	}
+	fmt.Fprint(os.Stderr, prompt)
 	if term.IsTerminal(int(os.Stdin.Fd())) {
 		b, err := term.ReadPassword(int(os.Stdin.Fd()))
 		fmt.Fprintln(os.Stderr)
@@ -397,5 +420,187 @@ func configCmd(args []string) error {
 	default:
 		return errors.New("usage: seekr config init|path")
 	}
+	return nil
+}
+
+func tokenCmd(args []string) error {
+	fs := flag.NewFlagSet("token", flag.ExitOnError)
+	readOnly := fs.Bool("read-only", false, "only allow reading and lookups")
+	user := fs.String("user", "", "act as this user (default: an admin token without a user)")
+	if len(args) < 2 || args[0] != "create" {
+		return errors.New("usage: seekr token create [--read-only] [--user name] <name>")
+	}
+	fs.Parse(args[2:])
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	st, _, err := openStore(cfg, "")
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	ctx := context.Background()
+	t := store.APIToken{Name: args[1], Scope: store.ScopeWrite}
+	if *readOnly {
+		t.Scope = store.ScopeRead
+	}
+	if *user != "" {
+		users, err := st.ListUsers(ctx)
+		if err != nil {
+			return err
+		}
+		for _, u := range users {
+			if u.Username == *user {
+				t.UserID = u.ID
+			}
+		}
+		if t.UserID == "" {
+			return fmt.Errorf("no user named %q", *user)
+		}
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return err
+	}
+	secret := "seekr_" + hex.EncodeToString(b)
+	if err := st.CreateAPIToken(ctx, &t, secret); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "Created %s token %q. It is shown only once:\n", t.Scope, t.Name)
+	fmt.Println(secret)
+	return nil
+}
+
+func mcpCmd(args []string) error {
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
+	readOnly := fs.Bool("read-only", false, "hide and refuse tools that change data")
+	token := fs.String("token", os.Getenv("SEEKR_TOKEN"), "act as this API token's user (default: local admin)")
+	dataDir := fs.String("data", cfg.General.DataDir, "directory of the database")
+	fs.Parse(args)
+	// stdout carries the protocol; logs go to stderr.
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	st, _, err := openStore(cfg, *dataDir)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	srv, err := server.New(st, cfg, version, nil)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	actor, err := srv.MCPActor(ctx, *token, *readOnly)
+	if err != nil {
+		return err
+	}
+	return srv.ServeMCPStdio(ctx, actor, os.Stdin, os.Stdout)
+}
+
+func backupCmd(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: seekr backup <file>")
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	st, _, err := openStore(cfg, "")
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	pass, err := readSecret("Backup passphrase: ")
+	if err != nil {
+		return err
+	}
+	if os.Getenv("SEEKR_PASSPHRASE") == "" {
+		again, err := readSecret("Repeat passphrase: ")
+		if err != nil {
+			return err
+		}
+		if again != pass {
+			return errors.New("passphrases do not match")
+		}
+	}
+	tmp, err := os.MkdirTemp("", "seekr-backup-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	snap := filepath.Join(tmp, "seekr.db")
+	if err := st.Backup(context.Background(), snap); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(snap)
+	if err != nil {
+		return err
+	}
+	enc, err := backup.Encrypt(data, pass)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(args[0], enc, 0o600); err != nil {
+		return err
+	}
+	fmt.Printf("wrote encrypted backup to %s (%d bytes)\n", args[0], len(enc))
+	return nil
+}
+
+func restoreCmd(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: seekr restore <file>")
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	pass, err := readSecret("Backup passphrase: ")
+	if err != nil {
+		return err
+	}
+	data, err := backup.Decrypt(raw, pass)
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(string(data[:min(len(data), 16)]), "SQLite format 3") {
+		return errors.New("the backup does not contain a seekr database")
+	}
+	dir, err := cfg.ResolvedDataDir()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	dbPath := filepath.Join(dir, "seekr.db")
+	if _, err := os.Stat(dbPath); err == nil {
+		old := dbPath + ".before-restore-" + time.Now().Format("20060102-150405")
+		if err := os.Rename(dbPath, old); err != nil {
+			return err
+		}
+		os.Remove(dbPath + "-wal")
+		os.Remove(dbPath + "-shm")
+		fmt.Printf("kept the previous database as %s\n", old)
+	}
+	if err := os.WriteFile(dbPath, data, 0o600); err != nil {
+		return err
+	}
+	// Opening runs any pending migrations.
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	st.Close()
+	fmt.Printf("restored %s\n", dbPath)
 	return nil
 }

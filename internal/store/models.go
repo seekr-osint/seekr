@@ -19,6 +19,18 @@ var ItemKinds = []string{
 	"document", "location", "other",
 }
 
+// Item statuses.
+const (
+	ItemConfirmed = "confirmed"
+	ItemSuggested = "suggested"
+)
+
+// User roles. Admins manage users, configuration and the audit log.
+const (
+	RoleAdmin  = "admin"
+	RoleMember = "member"
+)
+
 // Account statuses.
 const (
 	AccountFound     = "found"     // discovered by a scan, not yet reviewed
@@ -85,8 +97,10 @@ type Person struct {
 	Notes       string     `json:"notes"`
 	Tags        StringList `json:"tags"`
 	AvatarID    string     `json:"avatar_id"`
-	CreatedAt   string     `json:"created_at"`
-	UpdatedAt   string     `json:"updated_at"`
+	// BrowserProfile names the browser profile/container a sock puppet uses.
+	BrowserProfile string `json:"browser_profile"`
+	CreatedAt      string `json:"created_at"`
+	UpdatedAt      string `json:"updated_at"`
 }
 
 // PersonSummary is the light-weight view used by list endpoints, so lists
@@ -116,18 +130,21 @@ type PersonDetail struct {
 
 // Item is a typed fact about a person: an email, phone number, IP, job...
 type Item struct {
-	ID         string  `json:"id"`
-	PersonID   string  `json:"person_id"`
-	Kind       string  `json:"kind"`
-	Value      string  `json:"value"`
-	Label      string  `json:"label"`
-	StartDate  string  `json:"start_date"`
-	EndDate    string  `json:"end_date"`
-	Source     string  `json:"source"`
-	Confidence int     `json:"confidence"`
-	Data       JSONMap `json:"data"`
-	CreatedAt  string  `json:"created_at"`
-	UpdatedAt  string  `json:"updated_at"`
+	ID         string `json:"id"`
+	PersonID   string `json:"person_id"`
+	Kind       string `json:"kind"`
+	Value      string `json:"value"`
+	Label      string `json:"label"`
+	StartDate  string `json:"start_date"`
+	EndDate    string `json:"end_date"`
+	Source     string `json:"source"`
+	Confidence int    `json:"confidence"`
+	// Status is "confirmed" or "suggested" (found by a transform, an
+	// import or an AI client and not yet reviewed).
+	Status    string  `json:"status"`
+	Data      JSONMap `json:"data"`
+	CreatedAt string  `json:"created_at"`
+	UpdatedAt string  `json:"updated_at"`
 }
 
 // Account is an online account attributed to a person.
@@ -220,6 +237,10 @@ type MediaInfo struct {
 	Caption   string `json:"caption"`
 	Source    string `json:"source"`
 	CreatedAt string `json:"created_at"`
+	// Meta holds EXIF data and other extracted metadata.
+	Meta JSONMap `json:"meta"`
+	// PHash is a perceptual hash used to find similar images.
+	PHash string `json:"phash"`
 }
 
 // User is a login account for the web interface (#616).
@@ -227,5 +248,6 @@ type User struct {
 	ID           string `json:"id"`
 	Username     string `json:"username"`
 	PasswordHash string `json:"-"`
+	Role         string `json:"role"`
 	CreatedAt    string `json:"created_at"`
 }

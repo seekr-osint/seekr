@@ -16,7 +16,7 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 
 // ListUsers returns all users.
 func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, username, password_hash, created_at FROM users ORDER BY username`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, username, password_hash, role, created_at FROM users ORDER BY username`)
 	if err != nil {
 		return nil, err
 	}
@@ -24,7 +24,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	out := []User{}
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, u)
@@ -38,16 +38,19 @@ func (s *Store) CreateUser(ctx context.Context, u *User) error {
 		u.ID = NewID()
 	}
 	u.CreatedAt = now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, username, password_hash, created_at) VALUES (?,?,?,?)`,
-		u.ID, u.Username, u.PasswordHash, u.CreatedAt)
+	if u.Role != RoleMember {
+		u.Role = RoleAdmin
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?,?,?,?,?)`,
+		u.ID, u.Username, u.PasswordHash, u.Role, u.CreatedAt)
 	return err
 }
 
 // GetUserByName looks up a user by username (case-insensitive).
 func (s *Store) GetUserByName(ctx context.Context, username string) (User, error) {
 	var u User
-	err := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, created_at FROM users WHERE username=?`, username).
-		Scan(&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt)
+	err := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, role, created_at FROM users WHERE username=?`, username).
+		Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -74,9 +77,9 @@ func (s *Store) CreateSession(ctx context.Context, token, userID string, expires
 // SessionUser returns the user of a valid, unexpired session.
 func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
 	var u User
-	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.password_hash, u.created_at
+	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.password_hash, u.role, u.created_at
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token=? AND s.expires_at > ?`,
-		token, time.Now().UTC().Format(time.RFC3339)).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt)
+		token, time.Now().UTC().Format(time.RFC3339)).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -120,4 +123,23 @@ func (s *Store) AllSettings(ctx context.Context) (map[string]string, error) {
 		out[k] = v
 	}
 	return out, rows.Err()
+}
+
+// GetUser returns a user by id.
+func (s *Store) GetUser(ctx context.Context, id string) (User, error) {
+	var u User
+	err := s.db.QueryRowContext(ctx, `SELECT id, username, password_hash, role, created_at FROM users WHERE id=?`, id).
+		Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, ErrNotFound
+	}
+	return u, err
+}
+
+// SetUserRole changes a user's role.
+func (s *Store) SetUserRole(ctx context.Context, id, role string) error {
+	if role != RoleAdmin && role != RoleMember {
+		return errors.New("invalid role")
+	}
+	return affected(s.db.ExecContext(ctx, `UPDATE users SET role=? WHERE id=?`, role, id))
 }

@@ -1,0 +1,62 @@
+name: Live service checks
+
+# Account detection depends on third-party sites that change without notice.
+# This runs every built-in service definition against the real site each
+# night and keeps one issue open while checks fail.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Run live checks
+        id: live
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          go test -tags live -run TestLive -v ./internal/scan/accounts/ 2>&1 | tee live.log
+      - name: Summarize failures
+        if: steps.live.outcome == 'failure'
+        run: |
+          {
+            echo "The nightly live check found service definitions that no longer work."
+            echo
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            echo '```'
+            grep -E -- '--- FAIL|live_test.go' live.log | head -n 80
+            echo '```'
+            echo
+            echo "Fix the entries in internal/scan/accounts/services.json (or remove the \`test\` username if the account was deleted)."
+          } > body.md
+      - name: Open or update issue
+        if: steps.live.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          title="Live service checks failing"
+          num=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md --label services || gh issue create --title "$title" --body-file body.md
+          fi
+      - name: Close issue when green
+        if: steps.live.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          num=$(gh issue list --state open --search 'in:title "Live service checks failing"' --json number --jq '.[0].number')
+          if [ -n "$num" ]; then gh issue close "$num" --comment "All live service checks pass again."; fi

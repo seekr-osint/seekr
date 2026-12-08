@@ -7,12 +7,12 @@ import (
 	"strings"
 )
 
-const itemCols = `id, person_id, kind, value, label, start_date, end_date, source, confidence, data, created_at, updated_at`
+const itemCols = `id, person_id, kind, value, label, start_date, end_date, source, confidence, status, data, created_at, updated_at`
 
 func scanItem(r scanner) (Item, error) {
 	var it Item
 	err := r.Scan(&it.ID, &it.PersonID, &it.Kind, &it.Value, &it.Label, &it.StartDate, &it.EndDate,
-		&it.Source, &it.Confidence, &it.Data, &it.CreatedAt, &it.UpdatedAt)
+		&it.Source, &it.Confidence, &it.Status, &it.Data, &it.CreatedAt, &it.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return it, ErrNotFound
 	}
@@ -83,13 +83,16 @@ func (s *Store) createItem(ctx context.Context, x execer, it *Item) error {
 		it.ID = NewID()
 	}
 	it.Value = strings.TrimSpace(it.Value)
+	if it.Status != ItemSuggested {
+		it.Status = ItemConfirmed
+	}
 	if it.CreatedAt == "" {
 		it.CreatedAt = now()
 	}
 	it.UpdatedAt = now()
-	_, err := x.ExecContext(ctx, `INSERT INTO items (`+itemCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := x.ExecContext(ctx, `INSERT INTO items (`+itemCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		it.ID, it.PersonID, it.Kind, it.Value, it.Label, it.StartDate, it.EndDate, it.Source,
-		it.Confidence, it.Data, it.CreatedAt, it.UpdatedAt)
+		it.Confidence, it.Status, it.Data, it.CreatedAt, it.UpdatedAt)
 	if err == nil {
 		s.TouchPerson(ctx, it.PersonID)
 	}
@@ -99,10 +102,13 @@ func (s *Store) createItem(ctx context.Context, x execer, it *Item) error {
 // UpdateItem replaces the editable fields of an item.
 func (s *Store) UpdateItem(ctx context.Context, it *Item) error {
 	it.Value = strings.TrimSpace(it.Value)
+	if it.Status != ItemSuggested {
+		it.Status = ItemConfirmed
+	}
 	it.UpdatedAt = now()
 	err := affected(s.db.ExecContext(ctx, `UPDATE items SET kind=?, value=?, label=?, start_date=?, end_date=?,
-		source=?, confidence=?, data=?, updated_at=? WHERE id=?`,
-		it.Kind, it.Value, it.Label, it.StartDate, it.EndDate, it.Source, it.Confidence, it.Data, it.UpdatedAt, it.ID))
+		source=?, confidence=?, status=?, data=?, updated_at=? WHERE id=?`,
+		it.Kind, it.Value, it.Label, it.StartDate, it.EndDate, it.Source, it.Confidence, it.Status, it.Data, it.UpdatedAt, it.ID))
 	if err == nil {
 		s.TouchPerson(ctx, it.PersonID)
 	}

@@ -26,12 +26,38 @@ var (
 
 type ctxKey int
 
-const userKey ctxKey = 0
+const actorKey ctxKey = 0
 
-func currentUser(ctx context.Context) *store.User {
-	u, _ := ctx.Value(userKey).(*store.User)
-	return u
+// Actor is who performs a request: a logged-in user, an API token or an
+// in-process caller such as the MCP server or the scheduler.
+type Actor struct {
+	User *store.User
+	// Name is shown in the audit log: a username, a token name, "system".
+	Name string
+	// Via is web, api, mcp or system.
+	Via string
+	// Scope is store.ScopeRead or store.ScopeWrite.
+	Scope string
+	// Admin may manage users, configuration and the audit log.
+	Admin bool
+	// Access restricts members-only cases; nil means unrestricted.
+	Access *store.Access
 }
+
+func actorFrom(ctx context.Context) *Actor {
+	a, _ := ctx.Value(actorKey).(*Actor)
+	if a == nil {
+		return &Actor{Name: "local", Via: "web", Scope: store.ScopeWrite, Admin: true}
+	}
+	return a
+}
+
+// WithActor returns a context carrying a for in-process requests.
+func WithActor(ctx context.Context, a *Actor) context.Context {
+	return context.WithValue(ctx, actorKey, a)
+}
+
+func currentUser(ctx context.Context) *store.User { return actorFrom(ctx).User }
 
 func (s *Server) sessionUser(r *http.Request) *store.User {
 	c, err := r.Cookie(sessionCookie)
@@ -45,18 +71,101 @@ func (s *Server) sessionUser(r *http.Request) *store.User {
 	return &u
 }
 
+func bearerToken(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+// actorForUser builds the actor of a logged-in user.
+func (s *Server) actorForUser(ctx context.Context, u *store.User, via string) (*Actor, error) {
+	a := &Actor{User: u, Name: u.Username, Via: via, Scope: store.ScopeWrite, Admin: u.Role != store.RoleMember}
+	if !a.Admin {
+		acc, err := s.Store.AccessFor(ctx, u.ID)
+		if err != nil {
+			return nil, err
+		}
+		a.Access = acc
+	}
+	return a, nil
+}
+
+// authenticate resolves the actor of a request, or nil when it may not proceed.
+func (s *Server) authenticate(r *http.Request) (*Actor, int, string) {
+	ctx := r.Context()
+	if a, ok := ctx.Value(actorKey).(*Actor); ok && a != nil {
+		return a, 0, ""
+	}
+	if tok := bearerToken(r); tok != "" {
+		t, err := s.Store.TokenBySecret(ctx, tok)
+		if err != nil {
+			return nil, http.StatusUnauthorized, "invalid API token"
+		}
+		a := &Actor{Name: "token:" + t.Name, Via: "api", Scope: t.Scope, Admin: true}
+		if t.UserID != "" {
+			u, err := s.Store.GetUser(ctx, t.UserID)
+			if err != nil {
+				return nil, http.StatusUnauthorized, "invalid API token"
+			}
+			ua, err := s.actorForUser(ctx, &u, "api")
+			if err != nil {
+				return nil, http.StatusInternalServerError, "internal error"
+			}
+			ua.Name, ua.Scope = u.Username+" (token "+t.Name+")", t.Scope
+			a = ua
+		}
+		return a, 0, ""
+	}
+	if !s.Config.Auth.Enabled {
+		return &Actor{Name: "local", Via: "web", Scope: store.ScopeWrite, Admin: true}, 0, ""
+	}
+	u := s.sessionUser(r)
+	if u == nil {
+		return nil, http.StatusUnauthorized, "login required"
+	}
+	a, err := s.actorForUser(ctx, u, "web")
+	if err != nil {
+		return nil, http.StatusInternalServerError, "internal error"
+	}
+	return a, 0, ""
+}
+
+// readScopeAllowed reports whether a read-only token may make the request:
+// reading data and running stand-alone lookups, but no changes.
+func readScopeAllowed(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		return true
+	}
+	p := strings.TrimPrefix(r.URL.Path, "/api")
+	return strings.HasPrefix(p, "/tools/") || p == "/mcp"
+}
+
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.Config.Auth.Enabled {
-			next.ServeHTTP(w, r)
+		a, status, msg := s.authenticate(r)
+		if a == nil {
+			writeError(w, status, msg)
 			return
 		}
-		u := s.sessionUser(r)
-		if u == nil {
-			writeError(w, http.StatusUnauthorized, "login required")
+		if a.Scope != store.ScopeWrite && !readScopeAllowed(r) {
+			writeError(w, http.StatusForbidden, "this API token is read-only")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, u)))
+		next.ServeHTTP(w, r.WithContext(WithActor(r.Context(), a)))
+	})
+}
+
+// requireAdmin restricts a route to admins.
+func requireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !actorFrom(r.Context()).Admin {
+			writeError(w, http.StatusForbidden, "admins only")
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -84,6 +193,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u store.Us
 type credentials struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+	Role     string `json:"role"`
 }
 
 func validCredentials(c credentials) error {
@@ -144,6 +254,10 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if u.Role != store.RoleAdmin {
+		s.Store.SetUserRole(r.Context(), u.ID, store.RoleAdmin)
+		u.Role = store.RoleAdmin
+	}
 	if err := s.startSession(w, r, u); err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -165,7 +279,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) (store.User,
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return store.User{}, false
 	}
-	u := store.User{Username: strings.TrimSpace(c.Username), PasswordHash: string(hash)}
+	u := store.User{Username: strings.TrimSpace(c.Username), PasswordHash: string(hash), Role: c.Role}
 	if err := s.Store.CreateUser(r.Context(), &u); err != nil {
 		s.writeStoreError(w, err)
 		return store.User{}, false
@@ -245,7 +359,98 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		info["needs_setup"] = n == 0
 		if u := s.sessionUser(r); u != nil {
 			info["user"] = u
+			info["admin"] = u.Role != store.RoleMember
 		}
+	} else {
+		info["admin"] = true
 	}
+	info["unread_alerts"] = s.Store.CountUnreadAlerts(ctx)
 	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) handleSetUserRole(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var body struct {
+		Role string `json:"role"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if cu := currentUser(r.Context()); cu != nil && cu.ID == id && body.Role != store.RoleAdmin {
+		writeError(w, http.StatusBadRequest, "you cannot remove your own admin role")
+		return
+	}
+	if err := s.Store.SetUserRole(r.Context(), id, body.Role); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			s.writeStoreError(w, err)
+		} else {
+			writeError(w, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- API tokens ---------------------------------------------------------------
+
+func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request) {
+	a := actorFrom(r.Context())
+	uid := ""
+	if !a.Admin && a.User != nil {
+		uid = a.User.ID
+	}
+	ts, err := s.Store.ListAPITokens(r.Context(), uid)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ts)
+}
+
+func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
+	a := actorFrom(r.Context())
+	if a.Via != "web" {
+		writeError(w, http.StatusForbidden, "tokens can only be created in the web interface")
+		return
+	}
+	var body struct {
+		Name  string `json:"name"`
+		Scope string `json:"scope"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	body.Name = strings.TrimSpace(body.Name)
+	if body.Name == "" || len(body.Name) > 80 {
+		writeError(w, http.StatusBadRequest, "name must be 1-80 characters")
+		return
+	}
+	t := store.APIToken{Name: body.Name, Scope: body.Scope}
+	if a.User != nil {
+		t.UserID = a.User.ID
+	}
+	secret := "seekr_" + newToken()
+	if err := s.Store.CreateAPIToken(r.Context(), &t, secret); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"token": t, "secret": secret})
+}
+
+func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
+	a := actorFrom(r.Context())
+	t, err := s.Store.GetAPIToken(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	if !a.Admin && (a.User == nil || t.UserID != a.User.ID) {
+		writeError(w, http.StatusForbidden, "not your token")
+		return
+	}
+	if err := s.Store.DeleteAPIToken(r.Context(), t.ID); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

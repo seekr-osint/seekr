@@ -131,3 +131,10 @@ func affected(res sql.Result, err error) error {
 	}
 	return nil
 }
+
+// Backup writes a consistent copy of the database to path, which must not
+// exist yet.
+func (s *Store) Backup(ctx context.Context, path string) error {
+	_, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, path)
+	return err
+}

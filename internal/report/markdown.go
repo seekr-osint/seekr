@@ -87,6 +87,9 @@ func Markdown(d store.PersonDetail) string {
 			if it.Source != "" {
 				extra = append(extra, "source: "+it.Source)
 			}
+			if it.Status == store.ItemSuggested {
+				extra = append(extra, "unreviewed suggestion")
+			}
 			if len(extra) > 0 {
 				line += " (" + strings.Join(extra, "; ") + ")"
 			}

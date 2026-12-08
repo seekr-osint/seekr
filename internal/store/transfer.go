@@ -137,9 +137,9 @@ func (s *Store) importDump(ctx context.Context, d Dump) (ImportResult, error) {
 		if !imported[it.PersonID] {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO items (`+itemCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO items (`+itemCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			orNewID(it.ID), it.PersonID, it.Kind, it.Value, it.Label, it.StartDate, it.EndDate, it.Source,
-			it.Confidence, it.Data, orNow(it.CreatedAt), orNow(it.UpdatedAt)); err != nil {
+			it.Confidence, itemStatus(it.Status), it.Data, orNow(it.CreatedAt), orNow(it.UpdatedAt)); err != nil {
 			return res, err
 		}
 	}
@@ -400,4 +400,11 @@ func convertLegacy(raw []byte) (Dump, error) {
 	}
 	d.ExportedAt = time.Now().UTC().Format(time.RFC3339)
 	return d, nil
+}
+
+func itemStatus(s string) string {
+	if s == ItemSuggested {
+		return ItemSuggested
+	}
+	return ItemConfirmed
 }

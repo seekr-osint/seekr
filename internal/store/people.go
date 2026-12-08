@@ -8,7 +8,7 @@ import (
 )
 
 const personCols = `id, kind, name, aliases, gender, birthday, nationality, ethnicity,
-	civil_status, religion, summary, notes, tags, avatar_id, created_at, updated_at`
+	civil_status, religion, summary, notes, tags, avatar_id, browser_profile, created_at, updated_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -16,7 +16,7 @@ func scanPerson(r scanner) (Person, error) {
 	var p Person
 	err := r.Scan(&p.ID, &p.Kind, &p.Name, &p.Aliases, &p.Gender, &p.Birthday, &p.Nationality,
 		&p.Ethnicity, &p.CivilStatus, &p.Religion, &p.Summary, &p.Notes, &p.Tags, &p.AvatarID,
-		&p.CreatedAt, &p.UpdatedAt)
+		&p.BrowserProfile, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -114,9 +114,9 @@ func (s *Store) createPerson(ctx context.Context, x execer, p *Person) error {
 		p.CreatedAt = now()
 	}
 	p.UpdatedAt = now()
-	_, err := x.ExecContext(ctx, `INSERT INTO people (`+personCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := x.ExecContext(ctx, `INSERT INTO people (`+personCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		p.ID, p.Kind, p.Name, p.Aliases, p.Gender, p.Birthday, p.Nationality, p.Ethnicity,
-		p.CivilStatus, p.Religion, p.Summary, p.Notes, p.Tags, p.AvatarID, p.CreatedAt, p.UpdatedAt)
+		p.CivilStatus, p.Religion, p.Summary, p.Notes, p.Tags, p.AvatarID, p.BrowserProfile, p.CreatedAt, p.UpdatedAt)
 	return err
 }
 
@@ -134,10 +134,10 @@ func (s *Store) UpdatePerson(ctx context.Context, p *Person) error {
 	p.Tags = cleanList(p.Tags)
 	p.UpdatedAt = now()
 	return affected(s.db.ExecContext(ctx, `UPDATE people SET kind=?, name=?, aliases=?, gender=?, birthday=?,
-		nationality=?, ethnicity=?, civil_status=?, religion=?, summary=?, notes=?, tags=?, avatar_id=?, updated_at=?
+		nationality=?, ethnicity=?, civil_status=?, religion=?, summary=?, notes=?, tags=?, avatar_id=?, browser_profile=?, updated_at=?
 		WHERE id=?`,
 		p.Kind, p.Name, p.Aliases, p.Gender, p.Birthday, p.Nationality, p.Ethnicity, p.CivilStatus,
-		p.Religion, p.Summary, p.Notes, p.Tags, p.AvatarID, p.UpdatedAt, p.ID))
+		p.Religion, p.Summary, p.Notes, p.Tags, p.AvatarID, p.BrowserProfile, p.UpdatedAt, p.ID))
 }
 
 // TouchPerson bumps updated_at.

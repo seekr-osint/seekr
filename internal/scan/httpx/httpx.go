@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"time"
@@ -19,6 +20,8 @@ const MaxBody = 4 << 20
 type Client struct {
 	HTTP      *http.Client
 	UserAgent string
+	// Jitter is the largest random delay added before each request.
+	Jitter time.Duration
 }
 
 // Options configure New.
@@ -26,6 +29,7 @@ type Options struct {
 	Timeout   time.Duration
 	Proxy     string
 	UserAgent string
+	Jitter    time.Duration
 }
 
 // New returns a configured client.
@@ -54,6 +58,7 @@ func New(o Options) (*Client, error) {
 			},
 		},
 		UserAgent: o.UserAgent,
+		Jitter:    o.Jitter,
 	}, nil
 }
 
@@ -72,6 +77,13 @@ func (c *Client) Do(req *http.Request) (*Response, error) {
 	}
 	if req.Header.Get("Accept-Language") == "" {
 		req.Header.Set("Accept-Language", "en-US,en;q=0.8")
+	}
+	if c.Jitter > 0 {
+		select {
+		case <-time.After(time.Duration(rand.Int64N(int64(c.Jitter)))):
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {

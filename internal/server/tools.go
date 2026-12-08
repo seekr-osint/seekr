@@ -30,7 +30,7 @@ func (s *Server) handleToolEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid email address")
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	writeJSON(w, http.StatusOK, s.enrichEmail(r.Context(), res))
 }
 
 func (s *Server) handleToolPhone(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +47,7 @@ func (s *Server) handleToolIP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid IP address")
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	writeJSON(w, http.StatusOK, s.enrichIP(r.Context(), res))
 }
 
 func (s *Server) handleToolDomain(w http.ResponseWriter, r *http.Request) {

@@ -44,6 +44,9 @@ type Result struct {
 type Scanner struct {
 	Client  *httpx.Client
 	Workers int
+	// Observe, when set, is called with every result (e.g. to track
+	// service health).
+	Observe func(Result)
 }
 
 // Scan checks username against all given services concurrently. Results
@@ -86,6 +89,14 @@ func (sc *Scanner) Scan(ctx context.Context, username string, services []*Servic
 
 // Check checks a single service.
 func (sc *Scanner) Check(ctx context.Context, s *Service, username string) Result {
+	res := sc.check(ctx, s, username)
+	if sc.Observe != nil && ctx.Err() == nil {
+		sc.Observe(res)
+	}
+	return res
+}
+
+func (sc *Scanner) check(ctx context.Context, s *Service, username string) Result {
 	res := Result{Service: s.Name, Category: s.Category, Username: username, URL: s.ProfileURL(username)}
 	if !s.Accepts(username) {
 		res.Status = StatusSkipped

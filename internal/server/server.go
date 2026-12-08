@@ -51,6 +51,10 @@ type Server struct {
 	mu        sync.RWMutex
 	registry  *accounts.Registry
 	customErr string
+
+	proxyClients map[string]*clientSet
+	mcpLimiter   *rateLimiter
+	monitorMu    sync.Mutex
 }
 
 // New builds a server from config.
@@ -59,6 +63,7 @@ func New(st *store.Store, cfg config.Config, version string, frontend fs.FS) (*S
 		Timeout:   time.Duration(cfg.Scan.TimeoutSeconds) * time.Second,
 		Proxy:     cfg.Scan.Proxy,
 		UserAgent: cfg.Scan.UserAgent,
+		Jitter:    time.Duration(cfg.Scan.JitterMS) * time.Millisecond,
 	})
 	if err != nil {
 		return nil, err
@@ -118,7 +123,7 @@ func (s *Server) services() *accounts.Registry {
 }
 
 func (s *Server) scanner() *accounts.Scanner {
-	return &accounts.Scanner{Client: s.HTTP, Workers: s.Config.Scan.Workers}
+	return s.scannerWith(s.HTTP)
 }
 
 func (s *Server) githubToken(ctx context.Context) string {
@@ -158,36 +163,72 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) routes(r chi.Router) {
-	r.Get("/auth/users", s.handleListUsers)
-	r.Post("/auth/users", s.handleCreateUser)
-	r.Delete("/auth/users/{id}", s.handleDeleteUser)
+	r.Use(s.audit)
+
+	// Admin-only: users, configuration, settings, audit log.
+	r.Group(func(r chi.Router) {
+		r.Use(requireAdmin)
+		r.Get("/auth/users", s.handleListUsers)
+		r.Post("/auth/users", s.handleCreateUser)
+		r.Delete("/auth/users/{id}", s.handleDeleteUser)
+		r.Put("/auth/users/{id}/role", s.handleSetUserRole)
+		r.Put("/settings", s.handlePutSettings)
+		r.Get("/config", s.handleGetConfig)
+		r.Put("/config", s.handlePutConfig)
+		r.Put("/services/custom", s.handlePutCustomServices)
+		r.Get("/audit", s.handleAudit)
+	})
 	r.Post("/auth/password", s.handleChangePassword)
+	r.Get("/tokens", s.handleListTokens)
+	r.Post("/tokens", s.handleCreateToken)
+	r.Delete("/tokens/{id}", s.handleDeleteToken)
+	r.Post("/mcp", s.handleMCPHTTP)
+	r.Get("/mcp", s.handleMCPGet)
+	r.Get("/mcp/info", s.handleMCPInfo)
 
 	r.Get("/people", s.handleListPeople)
 	r.Post("/people", s.handleCreatePerson)
-	r.Get("/people/{id}", s.handleGetPerson)
-	r.Put("/people/{id}", s.handleUpdatePerson)
-	r.Delete("/people/{id}", s.handleDeletePerson)
-	r.Get("/people/{id}/markdown", s.handleMarkdown)
-	r.Post("/people/{id}/items", s.handleCreateItem)
-	r.Post("/people/{id}/accounts", s.handleCreateAccount)
-	r.Post("/people/{id}/scan", s.handleScanPerson)
-	r.Post("/people/{id}/relations", s.handleCreateRelation)
-	r.Post("/people/{id}/media", s.handleUploadMedia)
+	r.Route("/people/{id}", func(r chi.Router) {
+		r.Use(s.personAccess)
+		r.Get("/", s.handleGetPerson)
+		r.Put("/", s.handleUpdatePerson)
+		r.Delete("/", s.handleDeletePerson)
+		r.Get("/markdown", s.handleMarkdown)
+		r.Get("/report.html", s.handlePersonReport)
+		r.Post("/items", s.handleCreateItem)
+		r.Post("/items/review", s.handleReviewItems)
+		r.Post("/accounts", s.handleCreateAccount)
+		r.Post("/scan", s.handleScanPerson)
+		r.Post("/expand", s.handleExpandPerson)
+		r.Post("/relations", s.handleCreateRelation)
+		r.Post("/media", s.handleUploadMedia)
+		r.Get("/suggestions", s.handleSuggestions)
+		r.Post("/merge", s.handleMerge)
+		r.Get("/cases", s.handlePersonCases)
+		r.Get("/evidence", s.handlePersonEvidence)
+		r.Post("/import", s.handleImportResults)
+	})
 	r.Get("/tags", s.handleTags)
 
-	r.Put("/items/{id}", s.handleUpdateItem)
-	r.Delete("/items/{id}", s.handleDeleteItem)
-	r.Post("/items/{id}/lookup", s.handleItemLookup)
-
-	r.Put("/accounts/{id}", s.handleUpdateAccount)
-	r.Delete("/accounts/{id}", s.handleDeleteAccount)
-	r.Post("/accounts/{id}/refresh", s.handleRefreshAccount)
-	r.Get("/accounts/{id}/history", s.handleAccountHistory)
-	r.Post("/accounts/{id}/save-avatar", s.handleSaveAccountAvatar)
-
-	r.Put("/relations/{id}", s.handleUpdateRelation)
-	r.Delete("/relations/{id}", s.handleDeleteRelation)
+	r.Route("/items/{id}", func(r chi.Router) {
+		r.Use(s.ownerAccess("item"))
+		r.Put("/", s.handleUpdateItem)
+		r.Delete("/", s.handleDeleteItem)
+		r.Post("/lookup", s.handleItemLookup)
+	})
+	r.Route("/accounts/{id}", func(r chi.Router) {
+		r.Use(s.ownerAccess("account"))
+		r.Put("/", s.handleUpdateAccount)
+		r.Delete("/", s.handleDeleteAccount)
+		r.Post("/refresh", s.handleRefreshAccount)
+		r.Get("/history", s.handleAccountHistory)
+		r.Post("/save-avatar", s.handleSaveAccountAvatar)
+	})
+	r.Route("/relations/{id}", func(r chi.Router) {
+		r.Use(s.ownerAccess("relation"))
+		r.Put("/", s.handleUpdateRelation)
+		r.Delete("/", s.handleDeleteRelation)
+	})
 
 	r.Get("/organizations", s.handleListOrgs)
 	r.Post("/organizations", s.handleCreateOrg)
@@ -195,25 +236,70 @@ func (s *Server) routes(r chi.Router) {
 	r.Put("/organizations/{id}", s.handleUpdateOrg)
 	r.Delete("/organizations/{id}", s.handleDeleteOrg)
 	r.Post("/memberships", s.handleCreateMembership)
-	r.Put("/memberships/{id}", s.handleUpdateMembership)
-	r.Delete("/memberships/{id}", s.handleDeleteMembership)
+	r.With(s.ownerAccess("membership")).Put("/memberships/{id}", s.handleUpdateMembership)
+	r.With(s.ownerAccess("membership")).Delete("/memberships/{id}", s.handleDeleteMembership)
 
-	r.Get("/media/{id}", s.handleGetMedia)
-	r.Put("/media/{id}", s.handleUpdateMedia)
-	r.Delete("/media/{id}", s.handleDeleteMedia)
+	r.Route("/media/{id}", func(r chi.Router) {
+		r.Use(s.ownerAccess("media"))
+		r.Get("/", s.handleGetMedia)
+		r.Put("/", s.handleUpdateMedia)
+		r.Delete("/", s.handleDeleteMedia)
+		r.Get("/similar", s.handleSimilarMedia)
+		r.Post("/analyze", s.handleAnalyzeMedia)
+	})
+
+	r.Get("/monitors", s.handleListMonitors)
+	r.Post("/monitors", s.handleCreateMonitor)
+	r.Route("/monitors/{id}", func(r chi.Router) {
+		r.Use(s.ownerAccess("monitor"))
+		r.Put("/", s.handleUpdateMonitor)
+		r.Delete("/", s.handleDeleteMonitor)
+		r.Post("/run", s.handleRunMonitor)
+	})
+	r.Get("/alerts", s.handleListAlerts)
+	r.Post("/alerts/read", s.handleReadAlerts)
+	r.Post("/alerts/test", s.handleTestNotification)
+
+	r.Get("/cases", s.handleListCases)
+	r.Post("/cases", s.handleCreateCase)
+	r.Route("/cases/{id}", func(r chi.Router) {
+		r.Use(s.caseAccess)
+		r.Get("/", s.handleGetCase)
+		r.Put("/", s.handleUpdateCase)
+		r.Delete("/", s.handleDeleteCase)
+		r.Post("/purge", s.handlePurgeCase)
+		r.Put("/people/{pid}", s.handleAddCasePerson)
+		r.Delete("/people/{pid}", s.handleRemoveCasePerson)
+		r.Put("/members", s.handleSetCaseMembers)
+		r.Get("/timeline", s.handleCaseTimeline)
+		r.Post("/events", s.handleCreateCaseEvent)
+		r.Delete("/events/{eid}", s.handleDeleteCaseEvent)
+		r.Get("/report.html", s.handleCaseReport)
+		r.Get("/report.pdf", s.handleCaseReportPDF)
+	})
+	r.Post("/evidence", s.handleCaptureEvidence)
+	r.Route("/evidence/{id}", func(r chi.Router) {
+		r.Use(s.evidenceAccess)
+		r.Get("/", s.handleGetEvidence)
+		r.Get("/html", s.handleEvidenceHTML)
+		r.Get("/screenshot", s.handleEvidenceScreenshot)
+		r.Put("/", s.handleUpdateEvidence)
+		r.Delete("/", s.handleDeleteEvidence)
+	})
 
 	r.Get("/graph", s.handleGraph)
 	r.Get("/map", s.handleMap)
 	r.Get("/export", s.handleExport)
+	r.Get("/export/csv", s.handleExportCSV)
+	r.Get("/export/stix", s.handleExportSTIX)
+	r.Post("/export/encrypted", s.handleExportEncrypted)
 	r.Post("/import", s.handleImport)
 
 	r.Get("/settings", s.handleGetSettings)
-	r.Put("/settings", s.handlePutSettings)
-	r.Get("/config", s.handleGetConfig)
-	r.Put("/config", s.handlePutConfig)
 	r.Get("/services", s.handleListServices)
+	r.Get("/services/health", s.handleServiceHealth)
 	r.Get("/services/custom", s.handleGetCustomServices)
-	r.Put("/services/custom", s.handlePutCustomServices)
+	r.Get("/transforms", s.handleListTransforms)
 	r.Get("/update", s.handleUpdateCheck)
 
 	r.Route("/tools", func(r chi.Router) {
@@ -231,6 +317,11 @@ func (s *Server) routes(r chi.Router) {
 		r.Post("/tempmail", s.handleTempMailCreate)
 		r.Get("/tempmail/messages", s.handleTempMailList)
 		r.Get("/tempmail/messages/{id}", s.handleTempMailMessage)
+		r.Get("/permutations", s.handleToolPermutations)
+		r.Get("/crypto/{address}", s.handleToolCrypto)
+		r.Get("/company", s.handleToolCompany)
+		r.Get("/leaks", s.handleToolLeaks)
+		r.Post("/image", s.handleToolImage)
 	})
 }
 
@@ -285,7 +376,11 @@ func (s *Server) csrfCheck(next http.Handler) http.Handler {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
 		default:
-			if r.Header.Get("X-Seekr") == "" {
+			// Bearer-token requests are not sent by browsers on their own,
+			// so they need no CSRF header.
+			// The MCP endpoint only accepts bearer tokens and answers
+			// with 401 itself.
+			if r.Header.Get("X-Seekr") == "" && bearerToken(r) == "" && r.URL.Path != "/api/mcp" {
 				writeError(w, http.StatusForbidden, "missing X-Seekr header")
 				return
 			}

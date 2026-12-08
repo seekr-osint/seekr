@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +46,8 @@ func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	people = visiblePeople(r, people)
+	visible := func(id string) bool { return s.canSeePerson(r, id) }
 	nodes := []GraphNode{}
 	edges := []GraphEdge{}
 	for _, p := range people {
@@ -67,6 +71,9 @@ func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, rel := range rels {
+		if !visible(rel.PersonID) || !visible(rel.OtherID) {
+			continue
+		}
 		edges = append(edges, GraphEdge{From: "p:" + rel.PersonID, To: "p:" + rel.OtherID, Type: "relation", Label: rel.Type})
 	}
 	ms, err := s.Store.AllMemberships(ctx)
@@ -75,6 +82,9 @@ func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, m := range ms {
+		if !visible(m.PersonID) {
+			continue
+		}
 		edges = append(edges, GraphEdge{From: "p:" + m.PersonID, To: "o:" + m.OrgID, Type: "membership", Label: m.Role})
 	}
 	addIdentifier := func(kind, value string, personIDs []string) {
@@ -112,7 +122,15 @@ func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, si := range shared {
-			addIdentifier(si.Kind, si.Value, si.PersonIDs)
+			var ids []string
+			for _, id := range si.PersonIDs {
+				if visible(id) {
+					ids = append(ids, id)
+				}
+			}
+			if len(ids) > 1 {
+				addIdentifier(si.Kind, si.Value, ids)
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"nodes": nodes, "edges": edges})
@@ -148,6 +166,9 @@ func (s *Server) handleMap(w http.ResponseWriter, r *http.Request) {
 	points := []MapPoint{}
 	pending := []map[string]string{}
 	for _, it := range items {
+		if !s.canSeePerson(r, it.PersonID) {
+			continue
+		}
 		var lookup netintel.IPResult
 		if raw, ok := it.Data["lookup"]; ok {
 			b, _ := json.Marshal(raw)
@@ -174,7 +195,25 @@ func (s *Server) handleMap(w http.ResponseWriter, r *http.Request) {
 
 // --- settings ---------------------------------------------------------------
 
-var settingKeys = map[string]bool{"github_token": true, "phone_region": true, "graph_physics": true}
+// settingKeys lists the settings stored in the database. Secret settings
+// are never returned; the API reports only whether they are set.
+var settingKeys = map[string]bool{
+	"github_token": true, "phone_region": true, "graph_physics": true,
+	// notifications
+	"webhook_url": true, "smtp_host": true, "smtp_port": true, "smtp_user": true,
+	"smtp_password": true, "smtp_from": true, "smtp_to": true,
+	// optional integrations
+	"hibp_key": true, "hunter_key": true, "shodan_key": true, "censys_id": true,
+	"censys_secret": true, "intelx_key": true, "intelx_host": true, "opencorporates_token": true,
+	// automation limits
+	"mcp_lookups_per_minute": true, "transform_max_depth": true, "transform_max_lookups": true,
+}
+
+var secretSettings = map[string]bool{
+	"github_token": true, "smtp_password": true, "hibp_key": true, "hunter_key": true,
+	"shodan_key": true, "censys_secret": true, "intelx_key": true, "opencorporates_token": true,
+	"webhook_url": true,
+}
 
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	all, err := s.Store.AllSettings(r.Context())
@@ -182,12 +221,27 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	out := map[string]any{
-		"phone_region":     all["phone_region"],
-		"graph_physics":    all["graph_physics"] != "false",
-		"github_token_set": all["github_token"] != "",
+	out := map[string]any{"graph_physics": all["graph_physics"] != "false"}
+	for k := range settingKeys {
+		if k == "graph_physics" {
+			continue
+		}
+		if secretSettings[k] {
+			out[k+"_set"] = all[k] != ""
+		} else {
+			out[k] = all[k]
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// settingInt reads a numeric setting with a default.
+func (s *Server) settingInt(ctx context.Context, key string, def int) int {
+	v := strings.TrimSpace(s.Store.GetSetting(ctx, key, ""))
+	if n, err := strconv.Atoi(v); err == nil && n > 0 {
+		return n
+	}
+	return def
 }
 
 func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
