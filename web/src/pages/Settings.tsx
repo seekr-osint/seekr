@@ -282,10 +282,15 @@ const SERVICE_EXAMPLE = `[
   {
     "name": "Example Forum",
     "category": "forum",
-    "url": "https://forum.example.com/u/{{.Username}}",
-    "check": "https://forum.example.com/u/{{.Username}}.json",
-    "exists": { "status": 200 },
-    "info": { "display_name": "json:user.name", "bio": "json:user.bio", "avatar_url": "json:user.avatar" },
+    "url": "https://forum.example.com/u/{{pathesc .Username}}",
+    "check_url": "https://forum.example.com/u/{{pathesc .Username}}.json",
+    "exists": { "status": [200], "json_path": "user.username" },
+    "info": {
+      "display_name": "json:user.name",
+      "bio": "json:user.bio_raw",
+      "avatar": "json:user.avatar_url",
+      "fields": { "location": "json:user.location" }
+    },
     "test": "admin"
   }
 ]`;
@@ -324,7 +329,7 @@ function Services() {
           <h3>Custom services</h3>
           <p className="muted small">
             Add services the username scan should check. They are stored in <code>{custom.data?.path || "services.json"}</code> and override built-in services with the same
-            name. Extractors: <code>json:path.to.field</code>, <code>meta:og:title</code>, <code>css:selector@attr</code>, <code>regex:pattern</code>; chain fallbacks with{" "}
+            name. Extractors: <code>json:path.to.field</code>, <code>meta:og:image</code>, <code>css:selector@attr</code>, <code>regex:pattern</code>; chain fallbacks with{" "}
             <code>||</code>.
           </p>
           {services.data?.custom_error && <Alert tone="danger">{services.data.custom_error}</Alert>}

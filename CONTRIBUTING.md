@@ -2,15 +2,39 @@
 
 Please note we have a code of conduct, please follow it in all your interactions with the project.
 
+## Development setup
+
+You need Go 1.24+ and Node.js 20+.
+
+```bash
+make dev                      # API server on 127.0.0.1:8569
+cd web && npm install && npm run dev   # frontend with hot reload on :5173
+```
+
+Layout:
+
+- `cmd/seekr`: the CLI and server entry point
+- `internal/store`: SQLite storage and migrations. Never edit an existing migration;
+  add a new one.
+- `internal/scan`: lookups (accounts, email, phone, IP/domain, other tools)
+- `internal/server`: HTTP API
+- `web/`: React + TypeScript frontend, embedded into the binary from `web/dist`
+
+## Adding an account service
+
+Most services need no Go code. Add an entry to `internal/scan/accounts/services.json`, with
+a `test` username that exists. The README explains the format. Then check it with:
+
+```bash
+go test -tags live -run TestLive ./internal/scan/accounts/
+```
+
 ## Pull Request Process
 
-1. Ensure any install or build dependencies are removed before the end of the layer when doing a 
-   build.
-2. Update the Wiki with details of changes to the interface, this includes new environment 
-   variables, exposed ports, useful file locations and container parameters.
-3. Please,if possible, write tests for your features / additions, so we can assure the quality of this project.
-4. You may merge the Pull Request in once you have the sign-off of two other developers, or if you 
-   do not have permission to do that, you may request the second reviewer to merge it for you.
+1. Run `make test` before opening a pull request. Add tests for new behaviour where you can.
+2. Keep pull requests focused, and describe what you changed and how you tested it.
+3. Update the README when you change the CLI, the configuration or the service format.
+4. A maintainer reviews and merges the pull request.
 
 ## Code of Conduct
 
