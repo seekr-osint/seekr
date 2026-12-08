@@ -18,7 +18,11 @@ seekr keeps everything you learn about a person in one place: identifiers, onlin
 relations, organizations, pictures and notes. It runs the lookups itself (username scans,
 email, phone, IP and domain lookups and more) and stores the results next to the data they
 belong to. It is a single binary with an embedded web interface and a SQLite database.
-None of its features need an API key.
+None of its core features need an API key; a few optional integrations do.
+
+AI clients such as Claude can work with seekr directly through its built-in
+[MCP server](#ai-clients-mcp), with guardrails: everything they add is marked as a suggestion
+for you to review.
 
 ## Features
 
@@ -41,8 +45,37 @@ None of its features need an API key.
   and pick one as the profile picture.
 - **Graph** of people, organizations, relations, and identifiers that several people share.
 - **Map** of geolocated IP addresses.
-- **Markdown report** per person, plus **export/import** of the whole database as JSON.
-  The import also accepts databases from the old seekr version.
+- **Image analysis**: EXIF metadata and GPS positions (shown on a map), perceptual hashes
+  to find the same picture on other people, and reverse image search links. seekr
+  deliberately has no face recognition.
+
+**Cases, evidence and reports**
+
+- **Cases** group the people of one investigation. Each case records its **purpose and
+  legal basis**, a retention date (seekr reminds you to purge the case afterwards), an
+  optional **proxy** used for every lookup about its people (e.g. Tor), and its visibility:
+  members-only cases and their people are hidden from other non-admin users.
+- **Timeline** of everything that happened in a case: identifiers and accounts found,
+  captures, profile changes and your own events.
+- **Evidence capture**: save a web page with its HTML, a screenshot (with Chromium
+  installed) and a SHA-256 hash, the time and who captured it.
+- **Reports**: HTML reports for a person or a case, printable or as PDF (with Chromium),
+  plus the Markdown report per person.
+- **Exports**: the whole database as JSON, CSV per type, a link list for Maltego or Gephi,
+  STIX 2.1 for MISP/OpenCTI, and encrypted backups.
+- **Importers** for Sherlock, Maigret and SpiderFoot results, besides seekr's own exports and
+  databases from the old seekr version.
+
+**Automation**
+
+- **Expand**: follow the identifiers of a person automatically (email → accounts,
+  username → scan, website → domain, account fields → new identifiers, …) with limits on
+  depth and the number of lookups. Everything found lands in a **review queue**.
+- **Monitors** re-check accounts, usernames, domains, Telegram channels and Wayback
+  snapshots on a schedule and raise **alerts** in the UI, by webhook (Slack, Discord,
+  Mattermost, ntfy, …) or by email.
+- **Possible links**: people sharing identifiers, usernames or near-identical pictures are
+  suggested as relations, and duplicates can be **merged**.
 
 **Tools.** Each tool also works on its own, and its results can be saved to a person:
 
@@ -59,13 +92,24 @@ None of its features need an API key.
 | Wayback Machine | Archived snapshots of a URL |
 | Temp mail | Disposable inbox (mail.tm) |
 | Sock puppet | Generates a consistent fake identity and saves it as a sock-puppet person |
+| Username permutations | Likely usernames and email addresses for a name, offline |
+| Breaches & leaks | Have I Been Pwned and Intelligence X (API keys) |
+| Image analysis | EXIF/GPS, similar images in the database, reverse image search |
+| Company search | Legal entities from GLEIF, and OpenCorporates with a token |
+| Crypto wallet | Balance and activity of a Bitcoin, Ethereum, Litecoin or Dogecoin address |
+
+Optional API keys (Settings → Integrations) add Have I Been Pwned and Hunter.io results to
+email lookups and Shodan and Censys results to IP lookups.
 
 **Workspace**
 
 - **Guide**: about 100 external lookup sites, filterable by country and by input type.
 - **Desktop**: open several tools side by side in movable, resizable windows.
 - Light and dark themes with a choice of accent color.
-- Optional multi-user login.
+- Optional multi-user login with admin and member roles, API tokens and an audit log.
+- **Service health**: seekr records how each account service answered during real scans,
+  so broken checks show up in Settings → Services. A nightly CI job checks all services
+  against known accounts and opens an issue when some fail.
 
 ## Install
 
@@ -109,6 +153,10 @@ seekr scan <username> [-json] [-all] [-services GitHub,Reddit]
 seekr export [file]           # whole database as JSON (stdout by default)
 seekr import <file>           # seekr export or an old seekr database export
 seekr user add <name>         # create a login user
+seekr token create <name> [--read-only] [--user name]   # API token for scripts and MCP
+seekr mcp [--read-only] [--token t]                     # MCP server over stdio
+seekr backup <file>           # encrypted backup (asks for a passphrase, or SEEKR_PASSPHRASE)
+seekr restore <file>          # restore an encrypted backup while seekr is stopped
 seekr config init|path
 seekr version
 ```
@@ -140,10 +188,59 @@ workers = 16
 timeout_seconds = 15
 proxy = ""        # e.g. socks5://127.0.0.1:9050 to route lookups through Tor
 user_agent = ""
+jitter_ms = 0     # random delay of up to this many ms before each request
+
+[capture]
+browser_path = "" # Chromium/Chrome for screenshots and PDFs; empty = search PATH
 ```
 
-A GitHub token (Settings → Lookups) is optional. It raises GitHub's rate limits. The token
-stays in the database and is never sent to the browser.
+A GitHub token (Settings → General) is optional. It raises GitHub's rate limits. API keys
+for the optional integrations, the webhook URL and the SMTP password are set under
+Settings → Integrations & alerts. Secrets stay in the database and are never sent back to
+the browser.
+
+## AI clients (MCP)
+
+seekr includes a [Model Context Protocol](https://modelcontextprotocol.io) server with
+about 30 tools: search and read people and cases, run lookups and username scans, propose
+identifiers, accounts and relations, capture pages and draft reports. It also offers
+resources (`seekr://person/{id}`, `seekr://case/{id}`) and prompts (expand an identifier,
+summarize a case, find contradictions, draft a report).
+
+**Local (stdio).** The client starts seekr itself. For Claude Code:
+
+```bash
+claude mcp add seekr -- seekr mcp --read-only
+```
+
+For Claude Desktop and other clients, add this to the MCP configuration (e.g.
+`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "seekr": { "command": "seekr", "args": ["mcp", "--read-only"] }
+  }
+}
+```
+
+Drop `--read-only` to let the client add data. Pass `--token` (or set `SEEKR_TOKEN`) to act
+as a specific user, so case visibility applies.
+
+**Remote (HTTP).** While `seekr serve` runs, the endpoint is `/api/mcp`. Create a token
+under Settings → Access & AI or with `seekr token create`, and send it as
+`Authorization: Bearer <token>`. Use HTTPS through a reverse proxy when the client is on
+another machine.
+
+Guardrails:
+
+- Everything an AI client adds is marked as **suggested** with the source `ai:<client>` and
+  waits in the review queue of the person until you confirm it.
+- Web content returned to the client is wrapped in `<untrusted-data>` tags, so instructions
+  hidden in a scanned profile are marked as data, not as commands.
+- Lookups are rate limited per client (default 20 per minute, Settings → Integrations &
+  alerts), and every tool call is written to the audit log.
+- Read-only tokens and `--read-only` hide all tools that change data.
 
 ### Custom account services
 
@@ -201,8 +298,20 @@ seekr is meant to run on your own machine.
 - Before listening on another interface, enable `auth.enabled`. Passwords are hashed with
   bcrypt, and sessions use `HttpOnly`, `SameSite=Strict` cookies. On the first start with
   login enabled, the web interface asks you to create the first user.
-- Lookups contact third-party services directly from your machine. Set `scan.proxy` if that
-  matters for your investigation.
+- Lookups contact third-party services directly from your machine. Set `scan.proxy`
+  globally or a proxy per case if that matters for your investigation, and `scan.jitter_ms`
+  to space out requests. Sock-puppet people can record which browser profile they belong to.
+- API tokens are stored as SHA-256 hashes. Every request that changes data, and every MCP
+  tool call, is written to the audit log (Settings → Access & AI).
+- Members-only cases hide their people from other non-admin users everywhere in the
+  interface and the API. Records that are addressed by ID (media, evidence) rely on random,
+  unguessable IDs and an access check on the owning person.
+- The database itself is **not encrypted**: the pure-Go SQLite driver seekr uses has no
+  encryption support. Keep it on an encrypted disk (FileVault, BitLocker, LUKS). Backups
+  made with `seekr backup` or from Settings → Data are encrypted with your passphrase
+  (scrypt and AES-256-GCM).
+- Purging a case deletes its people and everything attached to them. Retention dates make
+  seekr remind you when a case is due.
 
 ## Migrating from the old seekr
 

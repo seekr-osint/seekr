@@ -8,6 +8,7 @@ import { formatDate } from "../../lib/format";
 import { Button, Card, Dialog, Empty, Field, useConfirm, useToast } from "../../components/ui";
 import { useInfo } from "../../App";
 import { useRefreshPerson } from "./PersonPage";
+import { PossibleLinks } from "./automation";
 
 export function RelationsTab({ person }: { person: PersonDetail }) {
   const [addRel, setAddRel] = useState(false);
@@ -87,18 +88,21 @@ export function RelationsTab({ person }: { person: PersonDetail }) {
           ))
         )}
       </Card>
+      <div style={{ gridColumn: "1 / -1" }}>
+        <PossibleLinks person={person} />
+      </div>
       {addRel && <AddRelationDialog person={person} onClose={() => setAddRel(false)} />}
       {addOrg && <MembershipDialog personId={person.id} onClose={() => setAddOrg(false)} />}
     </div>
   );
 }
 
-function AddRelationDialog({ person, onClose }: { person: PersonDetail; onClose: () => void }) {
+export function AddRelationDialog({ person, onClose, initialOther = "", initialNote = "" }: { person: PersonDetail; onClose: () => void; initialOther?: string; initialNote?: string }) {
   const info = useInfo();
   const people = useQuery({ queryKey: ["people", "", "", ""], queryFn: () => api.get<PersonSummary[]>("/people?q=&kind=&tag=") });
-  const [other, setOther] = useState("");
+  const [other, setOther] = useState(initialOther);
   const [type, setType] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(initialNote);
   const refresh = useRefreshPerson(person.id);
   const toast = useToast();
   const qc = useQueryClient();

@@ -17,7 +17,7 @@ function Errors({ errors }: { errors?: Record<string, string> }) {
   );
 }
 
-function KV({ rows }: { rows: [string, React.ReactNode][] }) {
+export function KV({ rows }: { rows: [string, React.ReactNode][] }) {
   const shown = rows.filter(([, v]) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0));
   if (shown.length === 0) return null;
   return (
@@ -100,6 +100,7 @@ export function EmailResultView({ r }: { r: EmailResult }) {
           </div>
         )}
       </div>
+      <EmailExtras r={r} />
     </div>
   );
 }
@@ -166,6 +167,7 @@ export function IPResultView({ r }: { r: IPResult }) {
         </div>
         {g && (g.latitude !== 0 || g.longitude !== 0) && <MiniMap lat={g.latitude} lon={g.longitude} label={r.ip} />}
       </div>
+      <IPExtras r={r} />
     </div>
   );
 }
@@ -341,4 +343,90 @@ export function LookupView({ kind, data }: { kind: string; data: unknown }) {
       return <DomainResultView r={data as DomainResult} />;
   }
   return null;
+}
+
+function EmailExtras({ r }: { r: EmailResult }) {
+  if (!r.hibp && !r.hunter) return null;
+  return (
+    <div className="grid-2">
+      {r.hibp && (
+        <div className="stack-sm">
+          <h3>Have I Been Pwned ({r.hibp.length})</h3>
+          {r.hibp.length === 0 ? (
+            <p className="muted small">Not in any known breach.</p>
+          ) : (
+            <div className="card list">
+              {r.hibp.map((b) => (
+                <div key={b.Name} className="list-item" style={{ alignItems: "flex-start" }}>
+                  <div className="grow">
+                    <strong>{b.Title}</strong> <span className="small muted">{b.BreachDate}</span>
+                    <div className="small muted">{b.DataClasses.join(", ")}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {r.hunter && (
+        <div className="stack-sm">
+          <h3>Hunter.io</h3>
+          <KV
+            rows={[
+              ["Deliverability", r.hunter.result],
+              ["Score", `${r.hunter.score}/100`],
+              ["Webmail", r.hunter.webmail ? "yes" : "no"],
+              ["Accept-all domain", r.hunter.accept_all ? "yes" : "no"],
+            ]}
+          />
+          {r.hunter.sources?.length > 0 && (
+            <div className="stack-sm small">
+              <span className="muted">Found on {r.hunter.sources.length} page(s):</span>
+              {r.hunter.sources.slice(0, 10).map((x) => (
+                <ExtLink key={x.uri} href={x.uri}>
+                  {x.uri}
+                </ExtLink>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IPExtras({ r }: { r: IPResult }) {
+  if (!r.shodan && !r.censys) return null;
+  return (
+    <div className="grid-2">
+      {r.shodan && (
+        <div className="stack-sm">
+          <h3>Shodan</h3>
+          <KV
+            rows={[
+              ["Open ports", r.shodan.ports?.length ? r.shodan.ports.join(", ") : "none seen"],
+              ["Hostnames", r.shodan.hostnames?.join(", ")],
+              ["OS", r.shodan.os],
+              ["Organization", r.shodan.org],
+              ["Tags", r.shodan.tags?.join(", ")],
+              ["Vulnerabilities", r.shodan.vulns?.length ? <span className="danger-text">{r.shodan.vulns.join(", ")}</span> : undefined],
+              ["Last seen", r.shodan.last_update],
+            ]}
+          />
+          <ExtLink href={`https://www.shodan.io/host/${encodeURIComponent(r.ip)}`}>Open in Shodan</ExtLink>
+        </div>
+      )}
+      {r.censys && (
+        <div className="stack-sm">
+          <h3>Censys</h3>
+          {r.censys.length === 0 ? (
+            <p className="muted small">No services seen.</p>
+          ) : (
+            <KV rows={r.censys.map((c) => [`${c.port}/${c.transport_protocol}`, c.service_name] as [string, string])} />
+          )}
+          <ExtLink href={`https://search.censys.io/hosts/${encodeURIComponent(r.ip)}`}>Open in Censys</ExtLink>
+        </div>
+      )}
+    </div>
+  );
 }

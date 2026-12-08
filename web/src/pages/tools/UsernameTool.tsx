@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, enc } from "../../lib/api";
 import type { ScanResult } from "../../lib/types";
 import { ScanResultsView } from "../../components/results";
 import { SaveToPerson, ToolForm, ToolPage, ToolResult, useLookup } from "../../components/tool";
 
 export default function UsernameTool() {
-  const [value, setValue] = useState("");
-  const [input, setInput] = useState("");
+  const [params] = useSearchParams();
+  const [value, setValue] = useState(params.get("q") ?? "");
+  const [input, setInput] = useState(params.get("q") ?? "");
   const q = useLookup<ScanResult[]>("username", input, (v) => `/tools/username/${enc(v.replace(/^@/, ""))}`);
   return (
     <ToolPage title="Username scan" description="Checks a username on every supported service, including your custom ones.">

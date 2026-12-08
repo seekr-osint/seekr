@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Building, LayoutGrid, LogOut, Map, Menu, Settings, Share2, Users, Wrench } from "lucide-react";
+import { Bell, BookOpen, Briefcase, Building, LayoutGrid, LogOut, Map, Menu, Settings, Share2, Users, Wrench } from "lucide-react";
 import { api } from "../lib/api";
 import type { Info } from "../lib/types";
 import { TOOLS } from "../lib/toolsRegistry";
@@ -32,6 +32,9 @@ export function Layout({ info, children }: { info: Info; children: ReactNode }) 
           <NavLink to="/people">
             <Users /> People
           </NavLink>
+          <NavLink to="/cases">
+            <Briefcase /> Cases
+          </NavLink>
           <NavLink to="/organizations">
             <Building /> Organizations
           </NavLink>
@@ -40,6 +43,10 @@ export function Layout({ info, children }: { info: Info; children: ReactNode }) 
           </NavLink>
           <NavLink to="/map">
             <Map /> Map
+          </NavLink>
+          <NavLink to="/alerts">
+            <Bell /> Alerts
+            {!!info.unread_alerts && <span className="nav-count">{info.unread_alerts}</span>}
           </NavLink>
 
           <div className="nav-section">Tools</div>

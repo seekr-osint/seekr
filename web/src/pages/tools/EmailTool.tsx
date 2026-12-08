@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { enc } from "../../lib/api";
 import type { EmailResult } from "../../lib/types";
 import { EmailResultView } from "../../components/results";
 import { SaveToPerson, saveItem, ToolForm, ToolPage, ToolResult, useLookup } from "../../components/tool";
 
 export default function EmailTool() {
-  const [value, setValue] = useState("");
-  const [input, setInput] = useState("");
+  const [params] = useSearchParams();
+  const [value, setValue] = useState(params.get("q") ?? "");
+  const [input, setInput] = useState(params.get("q") ?? "");
   const q = useLookup<EmailResult>("email", input, (v) => `/tools/email/${enc(v)}`);
   return (
     <ToolPage

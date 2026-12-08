@@ -364,7 +364,9 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	} else {
 		info["admin"] = true
 	}
-	info["unread_alerts"] = s.Store.CountUnreadAlerts(ctx)
+	if !s.Config.Auth.Enabled || info["user"] != nil {
+		info["unread_alerts"] = s.Store.CountUnreadAlerts(ctx)
+	}
 	writeJSON(w, http.StatusOK, info)
 }
 

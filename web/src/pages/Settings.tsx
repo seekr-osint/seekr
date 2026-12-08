@@ -1,32 +1,79 @@
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, Trash, Upload } from "lucide-react";
 import { api, enc, errorMessage } from "../lib/api";
 import type { Info, Settings as SettingsT, User } from "../lib/types";
 import { ACCENTS, ACCENT_SWATCH, getAccent, getThemeMode, setAccent, setThemeMode, type Accent, type ThemeMode } from "../lib/theme";
 import { formatDate } from "../lib/format";
-import { Alert, Badge, Button, Card, ExtLink, Field, Loading, Segmented, useConfirm, useToast } from "../components/ui";
+import { Alert, Badge, Button, Card, ExtLink, Field, Loading, Segmented, Tabs, useConfirm, useToast } from "../components/ui";
+import { AuditLog, Automation, Exports, HealthTable, Integrations, MCPSetup, Notifications, Tokens } from "./SettingsExtra";
 import { useInfo } from "../App";
 import { useServices } from "./person/AccountsTab";
 
+type SectionId = "general" | "integrations" | "access" | "data" | "services";
+
 export default function Settings() {
   const info = useInfo();
+  const [params, setParams] = useSearchParams();
+  const tab = (params.get("tab") as SectionId) || "general";
+  const i = info.data;
+  const admin = !!i?.admin;
   return (
-    <div className="page" style={{ maxWidth: 880 }}>
+    <div className="page" style={{ maxWidth: 960 }}>
       <div className="page-header">
         <div>
           <h1>Settings</h1>
-          <p className="subtitle">seekr {info.data?.version} · database schema v{info.data?.schema_version}</p>
+          <p className="subtitle">seekr {i?.version} · database schema v{i?.schema_version}</p>
         </div>
       </div>
-      <div className="stack">
-        <Appearance />
-        <Lookups />
-        <Data />
-        {info.data?.auth_enabled && <Users info={info.data} />}
-        <Services />
-        <ServerConfig />
-        <UpdateCheck />
+      <Tabs<SectionId>
+        active={tab}
+        onChange={(t) => setParams(t === "general" ? {} : { tab: t }, { replace: true })}
+        tabs={[
+          { id: "general", label: "General" },
+          ...(admin ? [{ id: "integrations" as const, label: "Integrations & alerts" }] : []),
+          { id: "access", label: "Access & AI" },
+          { id: "data", label: "Data" },
+          { id: "services", label: "Services" },
+        ]}
+      />
+      <div className="stack" style={{ marginTop: 20 }}>
+        {tab === "general" && (
+          <>
+            <Appearance />
+            {admin && <Lookups />}
+            {admin && <ServerConfig />}
+            <UpdateCheck />
+          </>
+        )}
+        {tab === "integrations" && admin && (
+          <>
+            <Integrations />
+            <Notifications />
+            <Automation />
+          </>
+        )}
+        {tab === "access" && i && (
+          <>
+            {i.auth_enabled && <Users info={i} />}
+            <Tokens info={i} />
+            <MCPSetup />
+            {admin && <AuditLog />}
+          </>
+        )}
+        {tab === "data" && i && (
+          <>
+            {admin && <Data />}
+            <Exports info={i} />
+          </>
+        )}
+        {tab === "services" && (
+          <>
+            <HealthTable />
+            {admin && <Services />}
+          </>
+        )}
       </div>
     </div>
   );
@@ -190,20 +237,26 @@ function Users({ info }: { info: Info }) {
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const users = useQuery({ queryKey: ["users"], queryFn: () => api.get<User[]>("/auth/users") });
-  const [nu, setNu] = useState({ username: "", password: "" });
+  const users = useQuery({ queryKey: ["users"], queryFn: () => api.get<User[]>("/auth/users"), enabled: !!info.admin });
+  const [nu, setNu] = useState({ username: "", password: "", role: "member" });
   const [pw, setPw] = useState({ current: "", new: "" });
   const onErr = (e: unknown) => toast(errorMessage(e), true);
   const create = useMutation({
     mutationFn: () => api.post("/auth/users", nu),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["users"] });
-      setNu({ username: "", password: "" });
+      setNu({ username: "", password: "", role: "member" });
       toast("User created");
     },
     onError: onErr,
   });
   const del = useMutation({ mutationFn: (id: string) => api.del(`/auth/users/${enc(id)}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }), onError: onErr });
+  const role = useMutation({
+    mutationFn: (v: { id: string; role: string }) => api.put(`/auth/users/${enc(v.id)}/role`, { role: v.role }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+    onError: onErr,
+  });
+  const isAdmin = !!info.admin;
   const change = useMutation({
     mutationFn: () => api.post("/auth/password", pw),
     onSuccess: () => {
@@ -213,16 +266,24 @@ function Users({ info }: { info: Info }) {
     onError: onErr,
   });
   return (
-    <Card title="Users">
+    <Card title={info.admin ? "Users" : "Your account"}>
       <div className="stack">
-        <div className="card">
+        {info.admin && <div className="card">
           {users.data?.map((u) => (
             <div key={u.id} className="list-item">
               <strong className="grow">
                 {u.username} {u.id === info.user?.id && <Badge>you</Badge>}
               </strong>
               <span className="muted small">since {formatDate(u.created_at)}</span>
-              {u.id !== info.user?.id && (
+              {isAdmin ? (
+                <select className="select" style={{ width: 120 }} value={u.role} disabled={u.id === info.user?.id} onChange={(e) => role.mutate({ id: u.id, role: e.target.value })}>
+                  <option value="admin">Admin</option>
+                  <option value="member">Member</option>
+                </select>
+              ) : (
+                <Badge>{u.role}</Badge>
+              )}
+              {isAdmin && u.id !== info.user?.id && (
                 <div className="actions">
                   <Button
                     size="sm"
@@ -238,8 +299,9 @@ function Users({ info }: { info: Info }) {
               )}
             </div>
           ))}
-        </div>
+        </div>}
         <div className="grid-2">
+          {isAdmin ? (
           <form
             className="stack-sm"
             onSubmit={(e) => {
@@ -250,12 +312,19 @@ function Users({ info }: { info: Info }) {
             <h3>Add user</h3>
             <input className="input" placeholder="Username" value={nu.username} onChange={(e) => setNu({ ...nu, username: e.target.value })} autoComplete="off" />
             <input className="input" type="password" placeholder="Password (min. 8 characters)" value={nu.password} onChange={(e) => setNu({ ...nu, password: e.target.value })} autoComplete="new-password" />
+            <select className="select" value={nu.role} onChange={(e) => setNu({ ...nu, role: e.target.value })}>
+              <option value="member">Member: sees everything except members-only cases they are not in</option>
+              <option value="admin">Admin: also manages users, settings and all cases</option>
+            </select>
             <div>
               <Button type="submit" disabled={!nu.username || nu.password.length < 8} loading={create.isPending}>
                 Add user
               </Button>
             </div>
           </form>
+          ) : (
+            <div />
+          )}
           <form
             className="stack-sm"
             onSubmit={(e) => {
@@ -362,7 +431,8 @@ interface Config {
   server: { listen: string };
   general: { browser: boolean; data_dir: string };
   auth: { enabled: boolean };
-  scan: { workers: number; timeout_seconds: number; proxy: string; user_agent: string };
+  scan: { workers: number; timeout_seconds: number; proxy: string; user_agent: string; jitter_ms: number };
+  capture: { browser_path: string };
 }
 
 function ServerConfig() {
@@ -410,6 +480,12 @@ function ServerConfig() {
           </Field>
           <Field label="User agent" hint="Empty = a current browser user agent.">
             <input className="input" value={cfg.scan.user_agent} onChange={(e) => set("scan", "user_agent", e.target.value)} />
+          </Field>
+          <Field label="Request jitter (ms)" hint="Random delay of up to this long before each request, so lookups look less like a script. 0 = off.">
+            <input className="input" type="number" min={0} max={60000} value={cfg.scan.jitter_ms ?? 0} onChange={(e) => set("scan", "jitter_ms", Number(e.target.value))} />
+          </Field>
+          <Field label="Browser for captures" hint="Chromium or Chrome binary for screenshots and PDF reports. Empty = search the usual locations.">
+            <input className="input" value={cfg.capture?.browser_path ?? ""} placeholder="/usr/bin/chromium" onChange={(e) => setCfg({ ...cfg, capture: { browser_path: e.target.value } })} />
           </Field>
         </div>
         <label className="row">

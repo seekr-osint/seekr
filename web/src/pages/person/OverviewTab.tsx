@@ -93,6 +93,7 @@ function ProfileView({ p }: { p: Person }) {
     ["Ethnicity", p.ethnicity],
     ["Civil status", p.civil_status],
     ["Religion", p.religion],
+    ["Browser profile", p.browser_profile],
     ["Summary", p.summary],
   ];
   return (
@@ -169,6 +170,11 @@ function ProfileForm({ person, onDone }: { person: PersonDetail; onDone: () => v
           </select>
         </Field>
         {text("religion", "Religion")}
+        {p.kind === "sockpuppet" && (
+          <Field label="Browser profile" className="span-all" hint="The browser profile, container or VM this sock puppet is used from, so its sessions never mix with others.">
+            <input className="input" value={p.browser_profile ?? ""} placeholder="e.g. Firefox container “Jane”, VM osint-02" onChange={(e) => set("browser_profile", e.target.value)} />
+          </Field>
+        )}
         <Field label="Summary" className="span-all">
           <input className="input" value={p.summary} onChange={(e) => set("summary", e.target.value)} />
         </Field>

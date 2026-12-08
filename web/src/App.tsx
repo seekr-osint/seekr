@@ -13,6 +13,9 @@ const People = lazy(() => import("./pages/People"));
 const PersonPage = lazy(() => import("./pages/person/PersonPage"));
 const Organizations = lazy(() => import("./pages/Organizations"));
 const OrganizationPage = lazy(() => import("./pages/OrganizationPage"));
+const Cases = lazy(() => import("./pages/Cases"));
+const CasePage = lazy(() => import("./pages/CasePage"));
+const Alerts = lazy(() => import("./pages/Alerts"));
 const Graph = lazy(() => import("./pages/Graph"));
 const MapPage = lazy(() => import("./pages/MapPage"));
 const Guide = lazy(() => import("./pages/Guide"));
@@ -21,7 +24,7 @@ const SettingsPage = lazy(() => import("./pages/Settings"));
 const ToolsIndex = lazy(() => import("./pages/tools/ToolsIndex"));
 
 export function useInfo() {
-  return useQuery({ queryKey: ["info"], queryFn: () => api.get<Info>("/info"), staleTime: 60_000 });
+  return useQuery({ queryKey: ["info"], queryFn: () => api.get<Info>("/info"), staleTime: 60_000, refetchInterval: 60_000 });
 }
 
 export function App() {
@@ -52,6 +55,9 @@ export function App() {
           <Route path="/" element={<Navigate to="/people" replace />} />
           <Route path="/people" element={<People />} />
           <Route path="/people/:id" element={<PersonPage />} />
+          <Route path="/cases" element={<Cases />} />
+          <Route path="/cases/:id" element={<CasePage />} />
+          <Route path="/alerts" element={<Alerts />} />
           <Route path="/organizations" element={<Organizations />} />
           <Route path="/organizations/:id" element={<OrganizationPage />} />
           <Route path="/graph" element={<Graph />} />

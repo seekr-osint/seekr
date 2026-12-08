@@ -16,6 +16,7 @@ export interface Person {
   notes: string;
   tags: string[];
   avatar_id: string;
+  browser_profile: string;
   created_at: string;
   updated_at: string;
 }
@@ -43,6 +44,7 @@ export interface Item {
   end_date: string;
   source: string;
   confidence: number;
+  status: "confirmed" | "suggested";
   data: Record<string, unknown> & { lookup?: unknown; looked_up_at?: string };
   created_at: string;
   updated_at: string;
@@ -120,6 +122,8 @@ export interface MediaInfo {
   caption: string;
   source: string;
   created_at: string;
+  meta: { width?: number; height?: number; exif?: Record<string, string>; gps?: { latitude: number; longitude: number; altitude?: number } };
+  phash: string;
 }
 
 export interface PersonDetail extends Person {
@@ -133,6 +137,7 @@ export interface PersonDetail extends Person {
 export interface User {
   id: string;
   username: string;
+  role: "admin" | "member";
   created_at: string;
 }
 
@@ -144,6 +149,8 @@ export interface Info {
   user?: User;
   item_kinds: string[];
   relation_types: string[];
+  admin?: boolean;
+  unread_alerts?: number;
 }
 
 export interface ScanResult {
@@ -172,6 +179,8 @@ export interface EmailResult {
   hits: { service: string; url?: string; username?: string; detail?: string }[];
   breaches: { name: string }[];
   errors?: Record<string, string>;
+  hibp?: { Name: string; Title: string; Domain: string; BreachDate: string; DataClasses: string[]; IsVerified: boolean }[];
+  hunter?: { status: string; result: string; score: number; disposable: boolean; webmail: boolean; accept_all: boolean; sources: { domain: string; uri: string }[] };
 }
 
 export interface PhoneResult {
@@ -214,6 +223,8 @@ export interface IPResult {
   geo?: Geo;
   network?: { name: string; handle: string; range: string; country: string; type: string; orgs: string[]; abuse: string[] };
   errors?: Record<string, string>;
+  shodan?: { ports: number[]; hostnames: string[]; os?: string; org?: string; vulns?: string[]; tags?: string[]; last_update?: string };
+  censys?: { port: number; service_name: string; transport_protocol: string }[];
 }
 
 export interface DomainResult {
@@ -256,7 +267,7 @@ export interface MapData {
 export interface Settings {
   phone_region: string;
   graph_physics: boolean;
-  github_token_set: boolean;
+  [key: string]: string | boolean;
 }
 
 export interface Identity {
@@ -294,4 +305,150 @@ export interface Mail extends MailSummary {
   to: string[];
   text: string;
   html: string[];
+}
+
+export interface Case {
+  id: string;
+  name: string;
+  status: "open" | "closed";
+  description: string;
+  purpose: string;
+  legal_basis: string;
+  visibility: "everyone" | "members";
+  proxy: string;
+  retention_until: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  people_count: number;
+  evidence_count: number;
+}
+
+export interface CaseMember {
+  user_id: string;
+  username: string;
+  role: "viewer" | "editor";
+}
+
+export interface Evidence {
+  id: string;
+  case_id: string;
+  person_id: string;
+  person_name: string;
+  url: string;
+  final_url: string;
+  title: string;
+  note: string;
+  status_code: number;
+  headers: Record<string, string>;
+  html_size: number;
+  html_sha256: string;
+  has_screenshot: boolean;
+  screenshot_sha256: string;
+  captured_by: string;
+  captured_at: string;
+}
+
+export interface CaseDetail {
+  case: Case;
+  people: PersonSummary[];
+  members: CaseMember[];
+  evidence: Evidence[];
+  can_edit: boolean;
+  can_manage: boolean;
+  expired: boolean;
+}
+
+export interface TimelineEntry {
+  date: string;
+  kind: string;
+  title: string;
+  detail: string;
+  person_id: string;
+  person_name: string;
+  ref_id: string;
+  url: string;
+}
+
+export interface Monitor {
+  id: string;
+  person_id: string;
+  person_name: string;
+  kind: "account" | "username" | "domain" | "telegram" | "wayback";
+  target: string;
+  label: string;
+  interval_hours: number;
+  enabled: boolean;
+  state: Record<string, unknown>;
+  last_run: string;
+  last_error: string;
+  created_at: string;
+}
+
+export interface AlertT {
+  id: string;
+  monitor_id: string;
+  person_id: string;
+  person_name: string;
+  title: string;
+  detail: string;
+  url: string;
+  read: boolean;
+  created_at: string;
+}
+
+export interface LinkSuggestion {
+  person_id: string;
+  person_name: string;
+  person_kind: PersonKind;
+  reasons: string[];
+  score: number;
+}
+
+export interface Transform {
+  id: string;
+  name: string;
+  description: string;
+  input: string[];
+  network: boolean;
+}
+
+export interface APIToken {
+  id: string;
+  name: string;
+  prefix: string;
+  scope: "read" | "write";
+  user_id: string;
+  username: string;
+  created_at: string;
+  last_used_at: string;
+}
+
+export interface AuditEntry {
+  id: number;
+  at: string;
+  actor: string;
+  via: string;
+  action: string;
+  target: string;
+  status: number;
+  detail: string;
+}
+
+export interface ServiceHealth {
+  service: string;
+  last_status: string;
+  last_error: string;
+  last_checked: string;
+  last_ok: string;
+  error_streak: number;
+  checks: number;
+  errors: number;
+}
+
+export interface SimilarImage {
+  media_id: string;
+  person_id: string;
+  person_name: string;
+  distance: number;
 }

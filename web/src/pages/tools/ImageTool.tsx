@@ -1,0 +1,131 @@
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { useMutation } from "@tanstack/react-query";
+import { Upload } from "lucide-react";
+import { api, errorMessage, mediaUrl } from "../../lib/api";
+import type { SimilarImage } from "../../lib/types";
+import { Alert, Button, Card, ExtLink } from "../../components/ui";
+import { KV } from "../../components/results";
+import { MiniMap } from "../../components/MiniMap";
+import { ToolForm, ToolPage } from "../../components/tool";
+
+interface Result {
+  meta: { width?: number; height?: number; exif?: Record<string, string>; gps?: { latitude: number; longitude: number; altitude?: number } };
+  phash: string;
+  similar: SimilarImage[];
+  reverse_search: Record<string, string>;
+}
+
+export default function ImageTool() {
+  const [value, setValue] = useState("");
+  const [preview, setPreview] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const run = useMutation({
+    mutationFn: (body: FormData | { url: string }) => api.post<Result>("/tools/image", body),
+  });
+  const fromFile = (f: File) => {
+    const fd = new FormData();
+    fd.append("file", f);
+    setPreview(URL.createObjectURL(f));
+    run.mutate(fd);
+  };
+  const r = run.data;
+  const exif = r?.meta.exif ?? {};
+  const gps = r?.meta.gps;
+  return (
+    <ToolPage
+      title="Image analysis"
+      description="EXIF metadata and GPS position, matching images already in seekr, and reverse image search. Uploaded images are analyzed in memory and not stored."
+    >
+      <ToolForm
+        value={value}
+        onChange={setValue}
+        onSubmit={(u) => {
+          setPreview(u);
+          run.mutate({ url: u });
+        }}
+        placeholder="Image URL"
+        button="Analyze"
+        inputMode="url"
+        loading={run.isPending}
+      >
+        <Button icon={<Upload />} onClick={() => fileRef.current?.click()}>
+          Upload…
+        </Button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) fromFile(f);
+            e.target.value = "";
+          }}
+        />
+      </ToolForm>
+      {run.isError && <Alert tone="danger">{errorMessage(run.error)}</Alert>}
+      {r && (
+        <div className="grid-2">
+          <Card title="Metadata">
+            <div className="stack-sm">
+              {preview && <img src={preview} alt="" style={{ maxWidth: "100%", maxHeight: 260, objectFit: "contain", borderRadius: 6 }} referrerPolicy="no-referrer" />}
+              <KV
+                rows={[
+                  ["Size", r.meta.width ? `${r.meta.width} × ${r.meta.height}` : ""],
+                  ["Camera", [exif.make, exif.model].filter(Boolean).join(" ")],
+                  ["Lens", exif.lens],
+                  ["Taken", exif.taken],
+                  ["Software", exif.software],
+                  ["Artist", exif.artist],
+                  ["Copyright", exif.copyright],
+                  ["Serial", exif.body_serial],
+                  ["Description", exif.description || exif.user_comment],
+                  ["GPS", gps ? `${gps.latitude}, ${gps.longitude}${gps.altitude ? ` (${gps.altitude} m)` : ""}` : ""],
+                  ["Hash", <code key="h">{r.phash}</code>],
+                ]}
+              />
+              {!Object.keys(exif).length && <p className="small muted">No EXIF metadata. Most social networks strip it on upload; originals from email or cloud shares often keep it.</p>}
+              {gps && <MiniMap lat={gps.latitude} lon={gps.longitude} label="Photo location" />}
+            </div>
+          </Card>
+          <div className="stack">
+            <Card title="Similar images in seekr">
+              {r.similar.length === 0 ? (
+                <p className="muted small">No visually similar images among stored media.</p>
+              ) : (
+                <div className="stack-sm">
+                  {r.similar.map((s) => (
+                    <Link key={s.media_id} to={`/people/${s.person_id}?tab=media`} className="row" style={{ gap: 8 }}>
+                      <img src={mediaUrl(s.media_id)} alt="" style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 4 }} />
+                      <span>
+                        {s.person_name}
+                        <br />
+                        <span className="small faint">{s.distance === 0 ? "identical" : `distance ${s.distance} of 64`}</span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </Card>
+            <Card title="Reverse image search">
+              <div className="stack-sm">
+                <div className="row wrap">
+                  {Object.entries(r.reverse_search).map(([n, u]) => (
+                    <ExtLink key={n} href={u}>
+                      {n}
+                    </ExtLink>
+                  ))}
+                </div>
+                <p className="small muted">
+                  {value && !preview.startsWith("blob:") ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."} Face
+                  recognition engines are deliberately not included.
+                </p>
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+    </ToolPage>
+  );
+}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Pencil, Plus, ScanSearch, Trash } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FileInput, Pencil, Plus, ScanSearch, Trash, Wand2, X } from "lucide-react";
 import { api, enc, errorMessage } from "../../lib/api";
 import type { Item, PersonDetail } from "../../lib/types";
 import { KIND_META, LOOKUP_KINDS } from "../../lib/kinds";
@@ -8,11 +8,22 @@ import { formatDate, relativeTime } from "../../lib/format";
 import { Badge, Button, CopyButton, Dialog, Empty, Field, useConfirm, useToast } from "../../components/ui";
 import { LookupView } from "../../components/results";
 import { useRefreshPerson } from "./PersonPage";
+import { ExpandDialog, ImportDialog } from "./automation";
 
 const KIND_ORDER = Object.keys(KIND_META);
 
 export function IdentifiersTab({ person }: { person: PersonDetail }) {
   const [editing, setEditing] = useState<Partial<Item> | null>(null);
+  const [expanding, setExpanding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const suggested = person.items.filter((i) => i.status === "suggested");
+  const refresh = useRefreshPerson(person.id);
+  const toast = useToast();
+  const review = useMutation({
+    mutationFn: ({ ids, action }: { ids: string[]; action: "confirm" | "reject" }) => api.post(`/people/${enc(person.id)}/items/review`, { ids, action }),
+    onSuccess: refresh,
+    onError: (e) => toast(errorMessage(e), true),
+  });
   const groups = KIND_ORDER.map((k) => ({ kind: k, items: person.items.filter((i) => i.kind === k) })).filter((g) => g.items.length);
   const unknown = person.items.filter((i) => !KIND_META[i.kind]);
 
@@ -22,8 +33,27 @@ export function IdentifiersTab({ person }: { person: PersonDetail }) {
         <Button variant="primary" icon={<Plus />} onClick={() => setEditing({ kind: "email" })}>
           Add identifier
         </Button>
+        <Button icon={<Wand2 />} onClick={() => setExpanding(true)} title="Pivot from these identifiers with transforms">
+          Expand
+        </Button>
+        <Button icon={<FileInput />} onClick={() => setImporting(true)} title="Import Sherlock, Maigret or SpiderFoot results">
+          Import results
+        </Button>
         <span className="muted small">Emails, phone numbers, IPs and domains can be looked up directly from here.</span>
       </div>
+      {suggested.length > 0 && (
+        <div className="notice-bar" style={{ marginBottom: 0 }}>
+          <span className="grow">
+            <strong>{suggested.length}</strong> suggested identifier{suggested.length === 1 ? "" : "s"} from transforms, imports or AI clients need review. They are marked below.
+          </span>
+          <Button size="sm" icon={<Check />} loading={review.isPending} onClick={() => review.mutate({ ids: suggested.map((i) => i.id), action: "confirm" })}>
+            Confirm all
+          </Button>
+          <Button size="sm" variant="ghost" icon={<X />} onClick={() => review.mutate({ ids: suggested.map((i) => i.id), action: "reject" })}>
+            Reject all
+          </Button>
+        </div>
+      )}
       <div className="card">
         {groups.length === 0 && unknown.length === 0 ? (
           <Empty title="No identifiers yet">Every piece of information about this person is an identifier with a source, a confidence and optional dates.</Empty>
@@ -51,6 +81,8 @@ export function IdentifiersTab({ person }: { person: PersonDetail }) {
         )}
       </div>
       {editing && <ItemDialog personId={person.id} item={editing} onClose={() => setEditing(null)} />}
+      {expanding && <ExpandDialog person={person} onClose={() => setExpanding(false)} />}
+      {importing && <ImportDialog personId={person.id} onClose={() => setImporting(false)} />}
     </div>
   );
 }
@@ -73,13 +105,19 @@ function ItemRow({ item, personId, onEdit }: { item: Item; personId: string; onE
     onSuccess: refresh,
     onError: (e) => toast(errorMessage(e), true),
   });
+  const review = useMutation({
+    mutationFn: (action: "confirm" | "reject") => api.post(`/people/${enc(personId)}/items/review`, { ids: [item.id], action }),
+    onSuccess: refresh,
+    onError: (e) => toast(errorMessage(e), true),
+  });
+  const isSuggested = item.status === "suggested";
   const hasLookup = !!item.data?.lookup;
   const canLookup = LOOKUP_KINDS.has(item.kind);
   const dates = item.start_date || item.end_date ? `${formatDate(item.start_date) || "?"} – ${item.end_date ? formatDate(item.end_date) : "present"}` : "";
 
   return (
     <>
-      <div className="list-item">
+      <div className={isSuggested ? "list-item suggested-row" : "list-item"}>
         {hasLookup ? (
           <button className="btn ghost sm icon" onClick={() => setOpen(!open)} title={open ? "Hide lookup" : "Show lookup"}>
             {open ? <ChevronDown /> : <ChevronRight />}
@@ -90,6 +128,7 @@ function ItemRow({ item, personId, onEdit }: { item: Item; personId: string; onE
         <div className="grow">
           <div className="row wrap" style={{ gap: 6 }}>
             <strong className="break">{item.value}</strong>
+            {isSuggested && <Badge tone="warning">suggested</Badge>}
             {item.label && <Badge>{item.label}</Badge>}
             {item.confidence > 0 && item.confidence < 100 && (
               <Badge tone={item.confidence < 50 ? "warning" : undefined} title="Confidence">
@@ -106,6 +145,14 @@ function ItemRow({ item, personId, onEdit }: { item: Item; personId: string; onE
           )}
         </div>
         <div className="actions">
+          {isSuggested && (
+            <>
+              <Button size="sm" icon={<Check />} onClick={() => review.mutate("confirm")} title="Confirm: it belongs to this person">
+                Confirm
+              </Button>
+              <Button size="sm" variant="ghost" iconOnly icon={<X />} onClick={() => review.mutate("reject")} title="Reject and delete" />
+            </>
+          )}
           <CopyButton text={item.value} />
           {canLookup && (
             <Button

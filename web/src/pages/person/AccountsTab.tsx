@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, History, ImagePlus, Plus, RefreshCw, ScanSearch, Trash, X } from "lucide-react";
+import { Bell, Camera, Check, History, ImagePlus, Plus, RefreshCw, ScanSearch, Trash, X } from "lucide-react";
 import { api, enc, errorMessage } from "../../lib/api";
 import type { Account, AccountSnapshot, AccountStatus, PersonDetail, ScanResult } from "../../lib/types";
 import { fieldLabel, formatDateTime, formatField, relativeTime } from "../../lib/format";
 import { Alert, Avatar, Badge, Button, Dialog, Empty, ExtLink, Field, Loading, Segmented, useConfirm, useToast } from "../../components/ui";
 import { useRefreshPerson } from "./PersonPage";
+import { MonitorDialog } from "../Alerts";
+import { CaptureDialog } from "../../components/evidence";
 
 type Filter = "active" | AccountStatus | "all";
 
@@ -115,6 +117,8 @@ function AccountCard({ account: a, personId }: { account: Account; personId: str
   const toast = useToast();
   const confirm = useConfirm();
   const [history, setHistory] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const [capturing, setCapturing] = useState(false);
   const onErr = (e: unknown) => toast(errorMessage(e), true);
   const setStatus = useMutation({
     mutationFn: (status: AccountStatus) => api.put(`/accounts/${enc(a.id)}`, { ...a, status }),
@@ -185,6 +189,12 @@ function AccountCard({ account: a, personId }: { account: Account; personId: str
         <span className="spacer" />
         <Button size="sm" variant="ghost" iconOnly icon={<RefreshCw />} title="Check again" loading={recheck.isPending} onClick={() => recheck.mutate()} />
         <Button size="sm" variant="ghost" iconOnly icon={<History />} title="Profile history" onClick={() => setHistory(true)} />
+        <Button size="sm" variant="ghost" iconOnly icon={<Bell />} title="Watch for profile changes" onClick={() => setWatching(true)} />
+        {a.url && <Button size="sm" variant="ghost" iconOnly icon={<Camera />} title="Capture profile page as evidence" onClick={() => setCapturing(true)} />}
+        {watching && (
+          <MonitorDialog initial={{ kind: "account", target: a.id, label: `${a.service} ${a.username}`, person_id: personId }} onClose={() => setWatching(false)} />
+        )}
+        {capturing && <CaptureDialog personId={personId} initialUrl={a.url} onClose={() => setCapturing(false)} />}
         {a.avatar_url && <Button size="sm" variant="ghost" iconOnly icon={<ImagePlus />} title="Save picture to media" loading={saveAvatar.isPending} onClick={() => saveAvatar.mutate()} />}
         <Button
           size="sm"

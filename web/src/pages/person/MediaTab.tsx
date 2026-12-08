@@ -1,8 +1,11 @@
 import { useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { Image, Link as LinkIcon, Star, Trash, Upload } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { Image, Link as LinkIcon, ScanEye, Star, Trash, Upload } from "lucide-react";
 import { api, enc, errorMessage, mediaUrl } from "../../lib/api";
-import type { MediaInfo, PersonDetail } from "../../lib/types";
+import type { MediaInfo, PersonDetail, SimilarImage } from "../../lib/types";
+import { KV } from "../../components/results";
+import { MiniMap } from "../../components/MiniMap";
 import { bytes, formatDateTime } from "../../lib/format";
 import { Badge, Button, Dialog, Empty, ExtLink, Field, useConfirm, useToast } from "../../components/ui";
 import { useRefreshPerson, useSavePerson } from "./PersonPage";
@@ -172,6 +175,7 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
             </>
           )}
         </div>
+        <MediaAnalysis media={media} personId={person.id} />
         <div className="row">
           <Button icon={<Star />} disabled={isAvatar} loading={savePerson.isPending} onClick={() => savePerson.mutate({ ...core, avatar_id: media.id })}>
             {isAvatar ? "Profile picture" : "Use as profile picture"}
@@ -189,5 +193,81 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
         </div>
       </div>
     </Dialog>
+  );
+}
+
+const REVERSE: [string, string][] = [
+  ["Google Lens", "https://lens.google.com/uploadbyurl?url="],
+  ["Bing", "https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:"],
+  ["Yandex", "https://yandex.com/images/search?rpt=imageview&url="],
+  ["TinEye", "https://tineye.com/search?url="],
+];
+
+/** EXIF/GPS metadata, similar images in the database and reverse search links. */
+function MediaAnalysis({ media, personId }: { media: MediaInfo; personId: string }) {
+  const refresh = useRefreshPerson(personId);
+  const similar = useQuery({ queryKey: ["media", media.id, "similar"], queryFn: () => api.get<SimilarImage[]>(`/media/${enc(media.id)}/similar`) });
+  const analyze = useMutation({ mutationFn: () => api.post(`/media/${enc(media.id)}/analyze`), onSuccess: () => { refresh(); similar.refetch(); } });
+  const exif = media.meta?.exif ?? {};
+  const gps = media.meta?.gps;
+  const publicSource = /^https?:\/\//.test(media.source);
+  const rows: [string, React.ReactNode][] = [
+    ["Size", media.meta?.width ? `${media.meta.width} × ${media.meta.height}` : ""],
+    ["Camera", [exif.make, exif.model].filter(Boolean).join(" ")],
+    ["Lens", exif.lens],
+    ["Taken", exif.taken],
+    ["Software", exif.software],
+    ["Artist", exif.artist],
+    ["Copyright", exif.copyright],
+    ["Serial", exif.body_serial],
+    ["Description", exif.description || exif.user_comment],
+    ["GPS", gps ? `${gps.latitude}, ${gps.longitude}${gps.altitude ? ` (${gps.altitude} m)` : ""}` : ""],
+  ];
+  const hasMeta = rows.some(([, v]) => v);
+  return (
+    <div className="stack-sm">
+      <h3>Metadata</h3>
+      {hasMeta ? <KV rows={rows} /> : <p className="small muted">No EXIF metadata (most social networks strip it).{!media.phash && " "}</p>}
+      {gps && <MiniMap lat={gps.latitude} lon={gps.longitude} label={media.caption || "Photo location"} />}
+      {!media.phash && (
+        <div>
+          <Button size="sm" icon={<ScanEye />} loading={analyze.isPending} onClick={() => analyze.mutate()}>
+            Analyze image
+          </Button>
+        </div>
+      )}
+      {similar.data && similar.data.length > 0 && (
+        <>
+          <h3>Similar images in seekr</h3>
+          <div className="row wrap">
+            {similar.data.map((s) => (
+              <Link key={s.media_id} to={`/people/${s.person_id}?tab=media`} className="row" style={{ gap: 6 }} title={`Distance ${s.distance} (0 = identical)`}>
+                <img src={mediaUrl(s.media_id)} alt="" style={{ width: 44, height: 44, objectFit: "cover", borderRadius: 4 }} />
+                <span className="small">
+                  {s.person_name}
+                  <br />
+                  <span className="faint">{s.distance === 0 ? "identical" : `distance ${s.distance}`}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="row wrap small">
+        <span className="muted">Reverse image search:</span>
+        {publicSource
+          ? REVERSE.map(([n, u]) => (
+              <ExtLink key={n} href={u + encodeURIComponent(media.source)}>
+                {n}
+              </ExtLink>
+            ))
+          : REVERSE.map(([n]) => (
+              <span key={n} className="faint">
+                {n}
+              </span>
+            ))}
+        {!publicSource && <span className="faint">(needs a public source URL; download the image and upload it there)</span>}
+      </div>
+    </div>
   );
 }

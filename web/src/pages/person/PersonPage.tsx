@@ -1,10 +1,14 @@
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calendar, Download, FileText, Flag, MapPin, Trash, UserRound } from "lucide-react";
+import { Briefcase, Calendar, Camera, Download, FileText, Flag, MapPin, Plus, Trash, UserRound } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useState } from "react";
 import { api, enc, errorMessage } from "../../lib/api";
-import type { Person, PersonDetail } from "../../lib/types";
+import type { Case, Evidence, Person, PersonDetail } from "../../lib/types";
 import { ageFrom, formatDate, relativeTime } from "../../lib/format";
-import { Alert, Avatar, Badge, Button, Loading, Tabs, useConfirm, useToast } from "../../components/ui";
+import { Alert, Avatar, Badge, Button, Card, Loading, Tabs, useConfirm, useToast } from "../../components/ui";
+import { CaptureDialog, EvidenceList } from "../../components/evidence";
+import { useCases } from "../Cases";
 import { OverviewTab } from "./OverviewTab";
 import { IdentifiersTab } from "./IdentifiersTab";
 import { AccountsTab } from "./AccountsTab";
@@ -12,7 +16,7 @@ import { RelationsTab } from "./RelationsTab";
 import { MediaTab } from "./MediaTab";
 import { NotesTab } from "./NotesTab";
 
-type TabId = "overview" | "identifiers" | "accounts" | "relations" | "media" | "notes";
+type TabId = "overview" | "identifiers" | "accounts" | "relations" | "media" | "evidence" | "notes";
 
 export function usePerson(id: string) {
   return useQuery({ queryKey: ["person", id], queryFn: () => api.get<PersonDetail>(`/people/${enc(id)}`) });
@@ -130,10 +134,14 @@ export default function PersonPage() {
             </div>
           )}
           {p.summary && <p style={{ marginTop: 8 }}>{p.summary}</p>}
+          <PersonCases personId={id} />
         </div>
         <div className="page-actions">
-          <a className="btn" href={`/api/people/${enc(id)}/markdown?download=1`} title="Download a Markdown report">
-            <Download /> Report
+          <a className="btn" href={`/api/people/${enc(id)}/report.html`} target="_blank" rel="noreferrer" title="Open an HTML report to read or print">
+            <FileText /> Report
+          </a>
+          <a className="btn ghost icon" href={`/api/people/${enc(id)}/markdown?download=1`} title="Download as Markdown">
+            <Download />
           </a>
           <Button variant="ghost" iconOnly icon={<Trash />} title="Delete person" onClick={onDelete} />
         </div>
@@ -148,6 +156,7 @@ export default function PersonPage() {
           { id: "accounts", label: "Accounts", count: p.accounts.filter((a) => a.status !== "rejected").length },
           { id: "relations", label: "Relations", count: p.relations.length + p.memberships.length },
           { id: "media", label: "Media", count: p.media.length },
+          { id: "evidence", label: "Evidence" },
           { id: "notes", label: "Notes", icon: p.notes ? <FileText size={14} /> : undefined },
         ]}
       />
@@ -157,8 +166,72 @@ export default function PersonPage() {
         {tab === "accounts" && <AccountsTab person={p} />}
         {tab === "relations" && <RelationsTab person={p} />}
         {tab === "media" && <MediaTab person={p} />}
+        {tab === "evidence" && <PersonEvidence personId={id} />}
         {tab === "notes" && <NotesTab person={p} />}
       </div>
     </div>
+  );
+}
+
+function PersonCases({ personId }: { personId: string }) {
+  const q = useQuery({ queryKey: ["person-cases", personId], queryFn: () => api.get<Case[]>(`/people/${enc(personId)}/cases`) });
+  const all = useCases();
+  const [adding, setAdding] = useState(false);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const add = useMutation({
+    mutationFn: (caseId: string) => api.put(`/cases/${enc(caseId)}/people/${enc(personId)}`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["person-cases", personId] });
+      qc.invalidateQueries({ queryKey: ["cases"] });
+      setAdding(false);
+    },
+    onError: (e) => toast(errorMessage(e), true),
+  });
+  const cases = q.data ?? [];
+  const available = (all.data ?? []).filter((c) => c.status === "open" && !cases.some((x) => x.id === c.id));
+  return (
+    <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
+      {cases.map((c) => (
+        <Link key={c.id} to={`/cases/${c.id}`} className="badge accent" title={c.purpose}>
+          <Briefcase /> {c.name}
+        </Link>
+      ))}
+      {adding ? (
+        <select className="select" style={{ width: 200, height: 26 }} autoFocus defaultValue="" onBlur={() => setAdding(false)} onChange={(e) => e.target.value && add.mutate(e.target.value)}>
+          <option value="">Add to case…</option>
+          {available.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        available.length > 0 && (
+          <button className="badge" onClick={() => setAdding(true)} title="Add to a case">
+            <Plus /> case
+          </button>
+        )
+      )}
+    </div>
+  );
+}
+
+function PersonEvidence({ personId }: { personId: string }) {
+  const q = useQuery({ queryKey: ["evidence", "person", personId], queryFn: () => api.get<Evidence[]>(`/people/${enc(personId)}/evidence`) });
+  const [capturing, setCapturing] = useState(false);
+  return (
+    <Card
+      title="Captured pages"
+      actions={
+        <Button size="sm" icon={<Camera />} onClick={() => setCapturing(true)}>
+          Capture page
+        </Button>
+      }
+      bodyless
+    >
+      {q.isLoading ? <Loading /> : <EvidenceList items={q.data ?? []} />}
+      {capturing && <CaptureDialog personId={personId} onClose={() => setCapturing(false)} />}
+    </Card>
   );
 }
