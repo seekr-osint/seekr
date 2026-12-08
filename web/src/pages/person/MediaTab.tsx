@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import { Image, Link as LinkIcon, ScanEye, Star, Trash, Upload } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { useExternalTools } from "../tools/ExternalTool";
+import type { ExternalRun } from "../../lib/types";
+import { Image, Link as LinkIcon, ScanEye, Star, Terminal, Trash, Upload } from "lucide-react";
 import { api, enc, errorMessage, mediaUrl } from "../../lib/api";
 import type { MediaInfo, PersonDetail, SimilarImage } from "../../lib/types";
 import { KV } from "../../components/results";
@@ -154,6 +156,13 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
   });
   const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, ...core } = person;
   const isAvatar = person.avatar_id === media.id;
+  const navigate = useNavigate();
+  const exiftool = useExternalTools().data?.find((t) => t.id === "exiftool" && t.available);
+  const runExif = useMutation({
+    mutationFn: () => api.post<ExternalRun>("/external/exiftool/run", { media_id: media.id, person_id: person.id }),
+    onSuccess: (r) => navigate(`/tools/external?tool=exiftool&run=${enc(r.id)}&person=${enc(person.id)}`),
+    onError: onErr,
+  });
 
   return (
     <Dialog title={media.caption || "Image"} onClose={onClose} wide>
@@ -180,6 +189,11 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
           <Button icon={<Star />} disabled={isAvatar} loading={savePerson.isPending} onClick={() => savePerson.mutate({ ...core, avatar_id: media.id })}>
             {isAvatar ? "Profile picture" : "Use as profile picture"}
           </Button>
+          {exiftool && (
+            <Button icon={<Terminal />} loading={runExif.isPending} onClick={() => runExif.mutate()} title="All metadata ExifTool can read">
+              Run ExifTool
+            </Button>
+          )}
           <span className="spacer" />
           <Button
             variant="danger"

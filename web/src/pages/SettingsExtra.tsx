@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, KeyRound, Lock, Plus, Search, Send, Trash } from "lucide-react";
 import { api, enc, errorMessage } from "../lib/api";
-import type { APIToken, AuditEntry, Info, ServiceHealth, Settings as SettingsT } from "../lib/types";
+import type { APIToken, AuditEntry, Info, ServiceHealth, Settings as SettingsT, SiteListState } from "../lib/types";
+import { useSiteLists } from "../components/sources";
 import { formatDateTime, relativeTime } from "../lib/format";
 import { Alert, Badge, Button, Card, Dialog, Empty, ExtLink, Field, Loading, Segmented, useConfirm, useToast } from "../components/ui";
 
@@ -603,6 +604,123 @@ export function Exports({ info }: { info: Info }) {
               </Button>
             </div>
             {pass.b && pass.a !== pass.b && <span className="small danger-text">Passphrases differ.</span>}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+export function SiteLists({ admin }: { admin: boolean }) {
+  const q = useSiteLists();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const saveSettings = useSaveSettings();
+  const refresh = (d?: SiteListState) => {
+    if (d) qc.setQueryData(["sitelists"], d);
+    else qc.invalidateQueries({ queryKey: ["sitelists"] });
+    qc.invalidateQueries({ queryKey: ["services"] });
+  };
+  const update = useMutation({
+    mutationFn: (id: string) => api.post<SiteListState>(`/services/lists/${enc(id)}/update`),
+    onSuccess: (d, id) => {
+      refresh(d);
+      toast(`${d.lists.find((l) => l.id === id)?.name} updated`);
+    },
+    onError: (e) => toast(errorMessage(e), true),
+  });
+  const remove = useMutation({ mutationFn: (id: string) => api.del(`/services/lists/${enc(id)}`), onSuccess: () => refresh(), onError: (e) => toast(errorMessage(e), true) });
+  const set = (body: Record<string, string | boolean>) => saveSettings.mutate(body, { onSuccess: () => refresh() });
+  const [top, setTop] = useState<string | null>(null);
+  if (!q.data) return <Card title="Site lists">{q.isError ? <Alert tone="danger">{errorMessage(q.error)}</Alert> : <Loading />}</Card>;
+  const d = q.data;
+  return (
+    <Card title={`Site lists · ${d.total} sites in total`}>
+      <div className="stack">
+        <p className="muted small">
+          Other username-search projects publish the sites they check. seekr can use their lists directly, so a scan covers hundreds or thousands of sites without
+          installing those tools. Imported sites never replace seekr's own or your custom services, and they are checked with seekr's scanner (results land in the same
+          review queue). Their checks are maintained by the projects' communities and fail more often; the Service health table shows which ones.
+        </p>
+        <div className="table-wrap card">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>List</th>
+                <th style={{ textAlign: "right" }}>Sites</th>
+                <th>Updated</th>
+                <th>Use in scans</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {d.lists.map((l) => (
+                <tr key={l.id}>
+                  <td>
+                    <ExtLink href={l.homepage}>{l.name}</ExtLink>
+                    <div className="small faint">{l.license}</div>
+                    {l.error && <div className="small danger-text">{l.error}</div>}
+                  </td>
+                  <td style={{ textAlign: "right" }} className="nowrap">
+                    {l.downloaded ? (
+                      <>
+                        {l.sites}
+                        {l.enabled && <div className="small faint">{l.used} new</div>}
+                      </>
+                    ) : (
+                      <span className="faint">—</span>
+                    )}
+                  </td>
+                  <td className="muted nowrap">{l.updated_at ? relativeTime(l.updated_at) : "not downloaded"}</td>
+                  <td>
+                    <input type="checkbox" checked={l.enabled} disabled={!admin || !l.downloaded} onChange={(e) => set({ [`sitelist_${l.id}`]: e.target.checked })} aria-label={`Use ${l.name}`} />
+                  </td>
+                  <td className="nowrap" style={{ textAlign: "right" }}>
+                    {admin && (
+                      <>
+                        <Button size="sm" icon={<Download />} loading={update.isPending && update.variables === l.id} disabled={!d.available} onClick={() => update.mutate(l.id)}>
+                          {l.downloaded ? "Update" : "Download"}
+                        </Button>
+                        {l.downloaded && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            iconOnly
+                            icon={<Trash />}
+                            title="Remove list"
+                            onClick={async () => {
+                              if (await confirm({ title: `Remove ${l.name}?`, body: <p className="muted">Accounts already found stay. You can download the list again later.</p>, confirm: "Remove", danger: true }))
+                                remove.mutate(l.id);
+                            }}
+                          />
+                        )}
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {admin && (
+          <div className="stack-sm">
+            <label className="row">
+              <input type="checkbox" checked={d.nsfw} onChange={(e) => set({ sitelist_nsfw: e.target.checked })} />
+              Include adult sites
+            </label>
+            <label className="row">
+              <input type="checkbox" checked={d.protected} onChange={(e) => set({ sitelist_protected: e.target.checked })} />
+              Include sites behind bot protection (Cloudflare and similar). They mostly produce errors.
+            </label>
+            <div className="row">
+              <span>Maigret: use the</span>
+              <input className="input" type="number" min={0} style={{ width: 100 }} value={top ?? String(d.maigret_top)} onChange={(e) => setTop(e.target.value)} />
+              <span>most popular sites (0 = all, about 14,000; slow).</span>
+              <Button size="sm" disabled={top === null || top === String(d.maigret_top)} onClick={() => set({ sitelist_maigret_top: top ?? "" })}>
+                Apply
+              </Button>
+            </div>
           </div>
         )}
       </div>

@@ -35,7 +35,9 @@ for you to review.
   Each one records where it came from, a confidence level and optional start/end dates.
   Emails, phone numbers, IPs and domains can be looked up in place, and the result is stored
   with the identifier.
-- **Accounts**: scan a username on 38 built-in services. Found accounts wait for you to
+- **Accounts**: scan a username on 38 built-in services, plus over a thousand more from the
+  [site lists](#site-lists-sherlock-maigret-whatsmyname) of Sherlock, Maigret and
+  WhatsMyName if you enable them. Found accounts wait for you to
   confirm or reject them. Rejected accounts are not suggested again. When you re-check an
   account, seekr keeps a history of every profile change, including display name, bio,
   picture and fields. You can save profile pictures to the person's media.
@@ -44,7 +46,8 @@ for you to review.
 - **Media gallery** per person: upload images, add them from a URL or save them from accounts,
   and pick one as the profile picture.
 - **Graph** of people, organizations, relations, and identifiers that several people share.
-- **Map** of geolocated IP addresses.
+- **Map** of geolocated IP addresses, photos with GPS positions and places written as
+  coordinates.
 - **Image analysis**: EXIF metadata and GPS positions (shown on a map), perceptual hashes
   to find the same picture on other people, and reverse image search links. seekr
   deliberately has no face recognition.
@@ -97,6 +100,11 @@ for you to review.
 | Image analysis | EXIF/GPS, similar images in the database, reverse image search |
 | Company search | Legal entities from GLEIF, and OpenCorporates with a token |
 | Crypto wallet | Balance and activity of a Bitcoin, Ethereum, Litecoin or Dogecoin address |
+| Document metadata | Authors, last editors, comment authors, software and dates in PDF, Word, Excel, PowerPoint and OpenDocument files |
+| Code & paste search | An email, username, domain or phone number in public code (GitHub with a token, grep.app) and Pastebin dumps (psbdmp) |
+| Social connections | Followers, following and mutuals of a Mastodon, Bluesky or GitHub account, and which of them belong to people in seekr |
+| Sun & shadows | Sun direction and height for a place and time, and the times at which a measured shadow occurs, to check when a photo was taken |
+| External tools | Runs Sherlock, Maigret, holehe, GHunt, PhoneInfoga, theHarvester, subfinder, Amass, ExifTool and SpiderFoot ([below](#external-tools)) |
 
 Optional API keys (Settings → Integrations) add Have I Been Pwned and Hunter.io results to
 email lookups and Shodan and Censys results to IP lookups.
@@ -127,6 +135,13 @@ With Docker:
 docker run -p 127.0.0.1:8569:8569 -v seekr-data:/data -v seekr-config:/config ghcr.io/seekr-osint/seekr
 ```
 
+The image includes ExifTool. To also get Sherlock, Maigret, holehe and GHunt for the
+[external tools](#external-tools) (about 300 MB more), build it yourself:
+
+```bash
+docker build --build-arg WITH_TOOLS=1 -t seekr .
+```
+
 ### Build from source
 
 You need Go 1.24+ and Node.js 20+.
@@ -149,7 +164,8 @@ Vite serves the frontend on http://localhost:5173 and forwards `/api` to the Go 
 
 ```
 seekr serve [--listen addr] [--data dir] [--browser] [--debug]
-seekr scan <username> [-json] [-all] [-services GitHub,Reddit]
+seekr scan <username> [-json] [-all] [-services GitHub,Reddit] [-lists whatsmyname,sherlock,maigret] [-nsfw]
+seekr sitelists [update [id...]]   # show or download the Sherlock, Maigret and WhatsMyName site lists
 seekr export [file]           # whole database as JSON (stdout by default)
 seekr import <file>           # seekr export or an old seekr database export
 seekr user add <name>         # create a login user
@@ -199,11 +215,75 @@ for the optional integrations, the webhook URL and the SMTP password are set und
 Settings → Integrations & alerts. Secrets stay in the database and are never sent back to
 the browser.
 
+## Site lists (Sherlock, Maigret, WhatsMyName)
+
+Other username-search projects publish the sites they check as JSON. seekr converts them
+into its own service format, so a username scan can cover them without installing those
+tools:
+
+| List | Sites used | License |
+|---|---|---|
+| [WhatsMyName](https://github.com/WebBreacher/WhatsMyName) | about 540 | CC BY-SA 4.0 |
+| [Sherlock](https://github.com/sherlock-project/sherlock) | about 250 more | MIT |
+| [Maigret](https://github.com/soxoj/maigret) | the 500 most popular sites (configurable), about 270 more | MIT |
+
+Download and enable them under Settings → Services, or on the command line:
+
+```bash
+seekr sitelists update          # downloads all three to <config dir>/sitelists
+seekr scan johndoe -lists whatsmyname,sherlock
+```
+
+The username scan pages then let you pick which lists to use for each scan. Lists are only
+downloaded when you ask, never automatically. seekr's own and your custom services win over
+imported sites with the same name or URL, and the lists are loaded in the order
+WhatsMyName, Sherlock, Maigret. Sites marked as adult and sites behind bot protection are
+left out unless you enable them.
+
+The checks come from those communities and break more often than seekr's own; the service
+health table shows which ones keep failing. To measure a list against its own known
+accounts, run `SEEKR_LIVE=1 go test ./internal/scan/sitelists -run LiveQuality -v`.
+
+## External tools
+
+Tools → External tools runs well-known OSINT programs installed on the machine running
+seekr and turns their output into accounts and identifiers you can save to a person
+(accounts wait for review, identifiers are added as suggestions).
+
+| Tool | Input | Install |
+|---|---|---|
+| [Sherlock](https://github.com/sherlock-project/sherlock) | username | `pipx install sherlock-project` |
+| [Maigret](https://github.com/soxoj/maigret) | username | `pipx install maigret` |
+| [holehe](https://github.com/megadose/holehe) | email | `pipx install holehe` |
+| [GHunt](https://github.com/mxrch/GHunt) | Gmail address | `pipx install ghunt`, then `ghunt login` |
+| [PhoneInfoga](https://github.com/sundowndev/phoneinfoga) | phone | release binary |
+| [theHarvester](https://github.com/laramies/theHarvester) | domain | see its README, or your distribution's package |
+| [subfinder](https://github.com/projectdiscovery/subfinder) | domain | `go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest` |
+| [Amass](https://github.com/owasp-amass/amass) | domain | release binary or `go install` |
+| [ExifTool](https://exiftool.org) | file or saved media | `apt install libimage-exiftool-perl` / `brew install exiftool` |
+| [SpiderFoot](https://github.com/smicallef/spiderfoot) | email, username, domain, IP, phone | see its README (passive modules only) |
+
+seekr looks for the programs in `PATH`, `~/.local/bin` (pipx), `~/go/bin` and the
+directories in `SEEKR_TOOL_PATH`. Notes:
+
+- Programs are started directly, without a shell, with fixed arguments. Inputs are
+  validated per type and may not start with `-`, so they cannot inject options.
+- Lookups for a person in a case with a proxy pass that proxy to the tool
+  (`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`). Not every tool honors it; check before relying
+  on it for OPSEC.
+- Each tool has a time limit, runs can be cancelled, and output is capped. Runs live in
+  memory until seekr restarts; save their findings to keep them.
+- Admins see all runs, other users only their own. Read-only API tokens may start runs but
+  not save results.
+- The identifiers tab and the media gallery link straight to a matching tool.
+
 ## AI clients (MCP)
 
 seekr includes a [Model Context Protocol](https://modelcontextprotocol.io) server with
-about 30 tools: search and read people and cases, run lookups and username scans, propose
-identifiers, accounts and relations, capture pages and draft reports. It also offers
+about 40 tools: search and read people and cases, run lookups and username scans (optionally
+with the site lists), run external tools, read document metadata, search code and pastes,
+load social connections, compute sun positions, propose identifiers, accounts and
+relations, capture pages and draft reports. It also offers
 resources (`seekr://person/{id}`, `seekr://case/{id}`) and prompts (expand an identifier,
 summarize a case, find contradictions, draft a report).
 
@@ -310,6 +390,9 @@ seekr is meant to run on your own machine.
   encryption support. Keep it on an encrypted disk (FileVault, BitLocker, LUKS). Backups
   made with `seekr backup` or from Settings → Data are encrypted with your passphrase
   (scrypt and AES-256-GCM).
+- External tools run as the user running seekr, with that user's rights. Only install tools
+  you trust; seekr never downloads or installs them itself. Downloaded site lists are data
+  (site URLs and match rules) and run no code.
 - Purging a case deletes its people and everything attached to them. Retention dates make
   seekr remind you when a case is due.
 

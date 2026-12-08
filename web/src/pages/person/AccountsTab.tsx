@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Bell, Camera, Check, History, ImagePlus, Plus, RefreshCw, ScanSearch, Trash, X } from "lucide-react";
+import { Bell, Camera, Check, History, ImagePlus, Plus, RefreshCw, ScanSearch, Trash, Users, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { api, enc, errorMessage } from "../../lib/api";
+import { SourcePicker } from "../../components/sources";
 import type { Account, AccountSnapshot, AccountStatus, PersonDetail, ScanResult } from "../../lib/types";
 import { fieldLabel, formatDateTime, formatField, relativeTime } from "../../lib/format";
 import { Alert, Avatar, Badge, Button, Dialog, Empty, ExtLink, Field, Loading, Segmented, useConfirm, useToast } from "../../components/ui";
@@ -14,7 +16,7 @@ type Filter = "active" | AccountStatus | "all";
 export function useServices() {
   return useQuery({
     queryKey: ["services"],
-    queryFn: () => api.get<{ services: { name: string; category: string; url: string; custom: boolean }[]; custom_file: string; custom_error: string }>("/services"),
+    queryFn: () => api.get<{ services: { name: string; category: string; url: string; custom: boolean; source?: string; nsfw?: boolean }[]; custom_file: string; custom_error: string }>("/services"),
     staleTime: 300_000,
   });
 }
@@ -25,11 +27,12 @@ export function AccountsTab({ person }: { person: PersonDetail }) {
   const [filter, setFilter] = useState<Filter>("active");
   const [adding, setAdding] = useState(false);
   const [lastScan, setLastScan] = useState<{ username: string; results: ScanResult[] } | null>(null);
+  const [sources, setSources] = useState<string[]>([]);
   const refresh = useRefreshPerson(person.id);
   const toast = useToast();
 
   const scan = useMutation({
-    mutationFn: (u: string) => api.post<{ results: ScanResult[]; accounts: Account[] }>(`/people/${enc(person.id)}/scan`, { username: u }),
+    mutationFn: (u: string) => api.post<{ results: ScanResult[]; accounts: Account[] }>(`/people/${enc(person.id)}/scan`, { username: u, sources }),
     onSuccess: (r, u) => {
       refresh();
       setLastScan({ username: u, results: r.results });
@@ -72,6 +75,9 @@ export function AccountsTab({ person }: { person: PersonDetail }) {
           </Button>
           <span className="muted small">Found accounts are added for review; confirm the ones that really belong to {person.name}.</span>
         </form>
+        <div style={{ marginTop: 8 }}>
+          <SourcePicker value={sources} onChange={setSources} />
+        </div>
         {failed.length > 0 && (
           <div style={{ marginTop: 12 }}>
             <Alert tone="warning">
@@ -144,6 +150,8 @@ function AccountCard({ account: a, personId }: { account: Account; personId: str
   });
   const del = useMutation({ mutationFn: () => api.del(`/accounts/${enc(a.id)}`), onSuccess: refresh, onError: onErr });
   const fields = Object.entries(a.data ?? {}).filter(([, v]) => v !== "" && v !== null && typeof v !== "object");
+  const navigate = useNavigate();
+  const social = socialTarget(a);
 
   return (
     <div className={`account-card ${a.status}`}>
@@ -188,6 +196,16 @@ function AccountCard({ account: a, personId }: { account: Account; personId: str
         )}
         <span className="spacer" />
         <Button size="sm" variant="ghost" iconOnly icon={<RefreshCw />} title="Check again" loading={recheck.isPending} onClick={() => recheck.mutate()} />
+        {social && (
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon={<Users />}
+            title="Followers and mutual connections"
+            onClick={() => navigate(`/tools/social?network=${social.network}&handle=${enc(social.handle)}&person=${enc(personId)}`)}
+          />
+        )}
         <Button size="sm" variant="ghost" iconOnly icon={<History />} title="Profile history" onClick={() => setHistory(true)} />
         <Button size="sm" variant="ghost" iconOnly icon={<Bell />} title="Watch for profile changes" onClick={() => setWatching(true)} />
         {a.url && <Button size="sm" variant="ghost" iconOnly icon={<Camera />} title="Capture profile page as evidence" onClick={() => setCapturing(true)} />}
@@ -306,4 +324,13 @@ function AddAccountDialog({ personId, onClose }: { personId: string; onClose: ()
       </form>
     </Dialog>
   );
+}
+
+/** The social-connections tool's network and handle for an account, if supported. */
+function socialTarget(a: Account): { network: string; handle: string } | null {
+  const svc = a.service.toLowerCase();
+  if (svc === "github") return { network: "github", handle: a.username };
+  if (svc === "bluesky") return { network: "bluesky", handle: a.username };
+  if (svc.startsWith("mastodon") && a.url) return { network: "mastodon", handle: a.url };
+  return null;
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Check, ChevronDown, ChevronRight, FileInput, Pencil, Plus, ScanSearch, Trash, Wand2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FileInput, Pencil, Plus, ScanSearch, Terminal, Trash, Wand2, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api, enc, errorMessage } from "../../lib/api";
 import type { Item, PersonDetail } from "../../lib/types";
 import { KIND_META, LOOKUP_KINDS } from "../../lib/kinds";
@@ -166,6 +167,15 @@ function ItemRow({ item, personId, onEdit }: { item: Item; personId: string; onE
               {hasLookup ? "Refresh" : "Look up"}
             </Button>
           )}
+          {EXTERNAL_KINDS[item.kind] && (
+            <Link
+              className="btn ghost sm icon"
+              title="Run an external tool on this"
+              to={`/tools/external?tool=${EXTERNAL_KINDS[item.kind]}&input=${enc(item.value)}&person=${enc(item.person_id)}`}
+            >
+              <Terminal />
+            </Link>
+          )}
           <Button size="sm" variant="ghost" iconOnly icon={<Pencil />} title="Edit" onClick={onEdit} />
           <Button
             size="sm"
@@ -263,3 +273,6 @@ function ItemDialog({ personId, item, onClose }: { personId: string; item: Parti
     </Dialog>
   );
 }
+
+/** The default external tool for an identifier kind. */
+const EXTERNAL_KINDS: Record<string, string> = { email: "holehe", username: "sherlock", phone: "phoneinfoga", domain: "theharvester" };

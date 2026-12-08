@@ -7,7 +7,7 @@ import type { Info, Settings as SettingsT, User } from "../lib/types";
 import { ACCENTS, ACCENT_SWATCH, getAccent, getThemeMode, setAccent, setThemeMode, type Accent, type ThemeMode } from "../lib/theme";
 import { formatDate } from "../lib/format";
 import { Alert, Badge, Button, Card, ExtLink, Field, Loading, Segmented, Tabs, useConfirm, useToast } from "../components/ui";
-import { AuditLog, Automation, Exports, HealthTable, Integrations, MCPSetup, Notifications, Tokens } from "./SettingsExtra";
+import { AuditLog, Automation, Exports, HealthTable, Integrations, MCPSetup, Notifications, SiteLists, Tokens } from "./SettingsExtra";
 import { useInfo } from "../App";
 import { useServices } from "./person/AccountsTab";
 
@@ -70,6 +70,7 @@ export default function Settings() {
         )}
         {tab === "services" && (
           <>
+            <SiteLists admin={admin} />
             <HealthTable />
             {admin && <Services />}
           </>
@@ -387,13 +388,25 @@ function Services() {
   return (
     <Card title={`Account services (${list.length})`}>
       <div className="stack">
-        <div className="row wrap" style={{ gap: 4 }}>
-          {list.map((s) => (
-            <Badge key={s.name} tone={s.custom ? "accent" : undefined} title={s.category}>
-              {s.name}
-            </Badge>
-          ))}
-        </div>
+        {Object.entries(
+          list.reduce<Record<string, typeof list>>((acc, s) => {
+            (acc[s.source || ""] ||= []).push(s);
+            return acc;
+          }, {}),
+        ).map(([source, group]) => (
+          <details key={source} open={source === ""}>
+            <summary className="small muted" style={{ cursor: "pointer", marginBottom: 6 }}>
+              {source === "" ? "seekr and custom" : `From ${source}`} · {group.length}
+            </summary>
+            <div className="row wrap" style={{ gap: 4 }}>
+              {group.map((s) => (
+                <Badge key={s.name} tone={s.custom ? "accent" : undefined} title={s.category}>
+                  {s.name}
+                </Badge>
+              ))}
+            </div>
+          </details>
+        ))}
         <div className="stack-sm">
           <h3>Custom services</h3>
           <p className="muted small">

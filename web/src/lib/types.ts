@@ -262,6 +262,8 @@ export interface MapData {
     org: string;
   }[];
   pending: { item_id: string; ip: string; person_id: string; person_name: string }[];
+  photos: { media_id: string; person_id: string; person_name: string; caption: string; latitude: number; longitude: number; taken?: string }[];
+  places: { item_id: string; person_id: string; person_name: string; label: string; latitude: number; longitude: number }[];
 }
 
 export interface Settings {
@@ -451,4 +453,123 @@ export interface SimilarImage {
   person_id: string;
   person_name: string;
   distance: number;
+}
+
+export interface SiteList {
+  id: string;
+  name: string;
+  url: string;
+  homepage: string;
+  license: string;
+  enabled: boolean;
+  downloaded: boolean;
+  updated_at?: string;
+  sites: number;
+  used: number;
+  error?: string;
+}
+
+export interface SiteListState {
+  lists: SiteList[];
+  nsfw: boolean;
+  protected: boolean;
+  maigret_top: number;
+  total: number;
+  available: boolean;
+}
+
+export interface ExternalTool {
+  id: string;
+  name: string;
+  description: string;
+  homepage: string;
+  install: string;
+  inputs: string[];
+  available: boolean;
+  path?: string;
+}
+
+export interface ExternalRun {
+  id: string;
+  tool: string;
+  tool_name: string;
+  input: string;
+  person_id?: string;
+  status: "running" | "done" | "failed" | "canceled";
+  started_at: string;
+  finished_at?: string;
+  exit_code: number;
+  error?: string;
+  output?: string;
+  accounts: Account[];
+  items: Item[];
+  links: { title: string; url: string }[];
+  data?: unknown;
+  actor: string;
+  saved: boolean;
+}
+
+export interface DocField {
+  key: string;
+  label: string;
+  value: string;
+}
+
+export interface DocumentResult {
+  size: number;
+  mime: string;
+  meta: { format: string; fields: DocField[]; people: string[]; software: string[] };
+  image?: { width?: number; height?: number; gps?: { latitude: number; longitude: number } };
+}
+
+export interface CodeHit {
+  source: string;
+  title: string;
+  url: string;
+  repo?: string;
+  path?: string;
+  snippet?: string;
+  date?: string;
+}
+
+export interface CodeSearchResult {
+  query: string;
+  hits: CodeHit[];
+  totals: Record<string, number>;
+  errors: Record<string, string>;
+}
+
+export interface SocialAccount {
+  handle: string;
+  name?: string;
+  url: string;
+  avatar?: string;
+}
+
+export interface SocialResult {
+  graph: {
+    network: string;
+    account: SocialAccount;
+    followers_count: number;
+    following_count: number;
+    followers: SocialAccount[];
+    following: SocialAccount[];
+    mutuals: SocialAccount[];
+    truncated: boolean;
+  };
+  known: { handle: string; person_id: string; person_name: string; account_id: string; relation: "mutual" | "follower" | "following" }[];
+}
+
+export interface SunPos {
+  time: string;
+  azimuth: number;
+  elevation: number;
+  shadow_azimuth: number;
+  shadow_ratio: number;
+}
+
+export interface SunResult {
+  time_zone: string;
+  day: { positions: SunPos[]; sunrise?: string; sunset?: string; noon: SunPos; matches: (SunPos & { error: number })[] };
+  at?: SunPos;
 }
