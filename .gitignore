@@ -19,3 +19,4 @@ web/dist/*
 .direnv
 .idea
 .vscode
+*.tsbuildinfo

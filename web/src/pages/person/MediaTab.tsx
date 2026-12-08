@@ -1,0 +1,193 @@
+import { useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Image, Link as LinkIcon, Star, Trash, Upload } from "lucide-react";
+import { api, enc, errorMessage, mediaUrl } from "../../lib/api";
+import type { MediaInfo, PersonDetail } from "../../lib/types";
+import { bytes, formatDateTime } from "../../lib/format";
+import { Badge, Button, Dialog, Empty, ExtLink, Field, useConfirm, useToast } from "../../components/ui";
+import { useRefreshPerson, useSavePerson } from "./PersonPage";
+
+export function MediaTab({ person }: { person: PersonDetail }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [fromUrl, setFromUrl] = useState(false);
+  const [viewing, setViewing] = useState<MediaInfo | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const refresh = useRefreshPerson(person.id);
+  const toast = useToast();
+
+  const upload = useMutation({
+    mutationFn: async (files: File[]) => {
+      for (const f of files) {
+        const fd = new FormData();
+        fd.append("file", f);
+        fd.append("caption", f.name.replace(/\.[^.]+$/, ""));
+        await api.post(`/people/${enc(person.id)}/media`, fd);
+      }
+    },
+    onSuccess: () => {
+      refresh();
+      toast("Uploaded");
+    },
+    onError: (e) => {
+      refresh();
+      toast(errorMessage(e), true);
+    },
+  });
+  const handle = (list: FileList | null) => {
+    const files = Array.from(list ?? []).filter((f) => f.type.startsWith("image/"));
+    if (files.length) upload.mutate(files);
+  };
+
+  return (
+    <div
+      className="stack"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        handle(e.dataTransfer.files);
+      }}
+    >
+      <div className="row wrap">
+        <Button variant="primary" icon={<Upload />} loading={upload.isPending} onClick={() => fileRef.current?.click()}>
+          Upload images
+        </Button>
+        <Button icon={<LinkIcon />} onClick={() => setFromUrl(true)}>
+          From URL
+        </Button>
+        <span className="muted small">PNG, JPEG, GIF or WebP, up to 20 MB. You can also drop files here.</span>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onChange={(e) => handle(e.target.files)} />
+      </div>
+      {person.media.length === 0 ? (
+        <div className="card" style={dragging ? { borderColor: "var(--accent)", borderStyle: "dashed" } : undefined}>
+          <Empty icon={<Image />} title="No media">
+            Pictures of the person, documents, screenshots. Saved profile pictures from accounts appear here too.
+          </Empty>
+        </div>
+      ) : (
+        <div className="gallery" style={dragging ? { outline: "2px dashed var(--accent)", outlineOffset: 4 } : undefined}>
+          {person.media.map((m) => (
+            <div key={m.id} className="gallery-item">
+              <div className="thumb" onClick={() => setViewing(m)}>
+                <img src={mediaUrl(m.id)} alt={m.caption} loading="lazy" />
+              </div>
+              <div className="caption">
+                <span className="truncate grow" style={{ flex: 1 }} title={m.caption}>
+                  {m.caption || <span className="faint">No caption</span>}
+                </span>
+                {person.avatar_id === m.id && (
+                  <Badge tone="accent" title="Profile picture">
+                    <Star size={11} />
+                  </Badge>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {fromUrl && <UrlDialog personId={person.id} onClose={() => setFromUrl(false)} />}
+      {viewing && <MediaDialog person={person} media={viewing} onClose={() => setViewing(null)} />}
+    </div>
+  );
+}
+
+function UrlDialog({ personId, onClose }: { personId: string; onClose: () => void }) {
+  const [url, setUrl] = useState("");
+  const [caption, setCaption] = useState("");
+  const refresh = useRefreshPerson(personId);
+  const toast = useToast();
+  const add = useMutation({
+    mutationFn: () => api.post(`/people/${enc(personId)}/media`, { url, caption }),
+    onSuccess: () => {
+      refresh();
+      onClose();
+    },
+    onError: (e) => toast(errorMessage(e), true),
+  });
+  return (
+    <Dialog
+      title="Add image from URL"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!/^https?:\/\//.test(url)} loading={add.isPending} onClick={() => add.mutate()}>
+            Download
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        <Field label="Image URL" hint="seekr downloads and stores the image, so it stays available if the original is removed.">
+          <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" autoFocus />
+        </Field>
+        <Field label="Caption">
+          <input className="input" value={caption} onChange={(e) => setCaption(e.target.value)} />
+        </Field>
+      </div>
+    </Dialog>
+  );
+}
+
+function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: MediaInfo; onClose: () => void }) {
+  const [caption, setCaption] = useState(media.caption);
+  const refresh = useRefreshPerson(person.id);
+  const savePerson = useSavePerson(person.id);
+  const toast = useToast();
+  const confirm = useConfirm();
+  const onErr = (e: unknown) => toast(errorMessage(e), true);
+  const saveCaption = useMutation({ mutationFn: () => api.put(`/media/${enc(media.id)}`, { caption }), onSuccess: refresh, onError: onErr });
+  const del = useMutation({
+    mutationFn: () => api.del(`/media/${enc(media.id)}`),
+    onSuccess: () => {
+      refresh();
+      onClose();
+    },
+    onError: onErr,
+  });
+  const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, ...core } = person;
+  const isAvatar = person.avatar_id === media.id;
+
+  return (
+    <Dialog title={media.caption || "Image"} onClose={onClose} wide>
+      <div className="stack">
+        <a href={mediaUrl(media.id)} target="_blank" rel="noreferrer">
+          <img className="lightbox" src={mediaUrl(media.id)} alt={media.caption} />
+        </a>
+        <div className="row">
+          <input className="input" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Caption" />
+          <Button disabled={caption === media.caption} loading={saveCaption.isPending} onClick={() => saveCaption.mutate()}>
+            Save
+          </Button>
+        </div>
+        <div className="row wrap small muted">
+          <span>{media.mime}</span>·<span>{bytes(media.size)}</span>·<span>{formatDateTime(media.created_at)}</span>
+          {media.source && (
+            <>
+              ·<ExtLink href={media.source}>source</ExtLink>
+            </>
+          )}
+        </div>
+        <div className="row">
+          <Button icon={<Star />} disabled={isAvatar} loading={savePerson.isPending} onClick={() => savePerson.mutate({ ...core, avatar_id: media.id })}>
+            {isAvatar ? "Profile picture" : "Use as profile picture"}
+          </Button>
+          <span className="spacer" />
+          <Button
+            variant="danger"
+            icon={<Trash />}
+            onClick={async () => {
+              if (await confirm({ title: "Delete this image?", confirm: "Delete", danger: true })) del.mutate();
+            }}
+          >
+            Delete
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
