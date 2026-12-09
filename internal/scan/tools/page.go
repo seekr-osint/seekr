@@ -38,6 +38,8 @@ type Page struct {
 	Session string `json:"session,omitempty"`
 	// Warning explains a likely incomplete result, such as a login wall.
 	Warning string `json:"warning,omitempty"`
+	// CachedAt is set when the page comes from seekr's cache.
+	CachedAt string `json:"cached_at,omitempty"`
 }
 
 // PageLink is a link on a page.

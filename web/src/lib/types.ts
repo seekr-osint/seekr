@@ -574,3 +574,17 @@ export interface SunResult {
   day: { positions: SunPos[]; sunrise?: string; sunset?: string; noon: SunPos; matches: (SunPos & { error: number })[] };
   at?: SunPos;
 }
+
+export interface Visit {
+  id: string;
+  person_id: string;
+  person_name: string;
+  case_id: string;
+  url: string;
+  reason: string;
+  requested_by: string;
+  status: "pending" | "done" | "dismissed";
+  evidence_id: string;
+  created_at: string;
+  done_at: string;
+}

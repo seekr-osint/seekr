@@ -9,6 +9,7 @@ import { ageFrom, formatDate, relativeTime } from "../../lib/format";
 import { Alert, Avatar, Badge, Button, Card, Loading, Tabs, useConfirm, useToast } from "../../components/ui";
 import { CaptureDialog, EvidenceList } from "../../components/evidence";
 import { ResearchDialog } from "../../components/research";
+import { VisitRequests, useVisits } from "../../components/visits";
 import { useCases } from "../Cases";
 import { OverviewTab } from "./OverviewTab";
 import { IdentifiersTab } from "./IdentifiersTab";
@@ -60,6 +61,8 @@ export default function PersonPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const [research, setResearch] = useState(false);
+  const visits = useVisits(id);
+  const openVisits = (visits.data ?? []).filter((v) => v.status === "pending").length;
 
   const del = useMutation({
     mutationFn: () => api.del(`/people/${enc(id)}`),
@@ -162,7 +165,7 @@ export default function PersonPage() {
           { id: "accounts", label: "Accounts", count: p.accounts.filter((a) => a.status !== "rejected").length },
           { id: "relations", label: "Relations", count: p.relations.length + p.memberships.length },
           { id: "media", label: "Media", count: p.media.length },
-          { id: "evidence", label: "Evidence" },
+          { id: "evidence", label: "Evidence", count: openVisits || undefined },
           { id: "notes", label: "Notes", icon: p.notes ? <FileText size={14} /> : undefined },
         ]}
       />
@@ -227,17 +230,20 @@ function PersonEvidence({ personId }: { personId: string }) {
   const q = useQuery({ queryKey: ["evidence", "person", personId], queryFn: () => api.get<Evidence[]>(`/people/${enc(personId)}/evidence`) });
   const [capturing, setCapturing] = useState(false);
   return (
-    <Card
-      title="Captured pages"
-      actions={
-        <Button size="sm" icon={<Camera />} onClick={() => setCapturing(true)}>
-          Capture page
-        </Button>
-      }
-      bodyless
-    >
-      {q.isLoading ? <Loading /> : <EvidenceList items={q.data ?? []} />}
-      {capturing && <CaptureDialog personId={personId} onClose={() => setCapturing(false)} />}
-    </Card>
+    <div className="stack">
+      <VisitRequests personId={personId} />
+      <Card
+        title="Captured pages"
+        actions={
+          <Button size="sm" icon={<Camera />} onClick={() => setCapturing(true)}>
+            Capture page
+          </Button>
+        }
+        bodyless
+      >
+        {q.isLoading ? <Loading /> : <EvidenceList items={q.data ?? []} />}
+        {capturing && <CaptureDialog personId={personId} onClose={() => setCapturing(false)} />}
+      </Card>
+    </div>
   );
 }

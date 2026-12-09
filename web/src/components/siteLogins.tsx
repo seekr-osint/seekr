@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Plug, Plus, RefreshCw, Trash } from "lucide-react";
+import { KeyRound, Play, Plug, Plus, RefreshCw, Trash } from "lucide-react";
 import { useState } from "react";
 import { api, enc, errorMessage } from "../lib/api";
-import { formatDate, relativeTime } from "../lib/format";
+import { formatDate, formatDateTime, relativeTime } from "../lib/format";
 import { Alert, Badge, Button, Card, Dialog, Empty, Field, Loading, useConfirm, useToast } from "./ui";
 
 interface SiteSession {
@@ -16,6 +16,13 @@ interface SiteSession {
   last_status?: string;
   expires_at?: string;
   expired: boolean;
+  proxy?: string;
+  interval_seconds: number;
+  daily_cap: number;
+  used_today: number;
+  paused_until?: string;
+  pause_reason?: string;
+  custom_limits: boolean;
 }
 
 interface Site {
@@ -24,6 +31,8 @@ interface Site {
   aliases?: string[];
   required: string[];
   test_url: string;
+  interval_seconds: number;
+  daily_cap: number;
 }
 
 interface SessionsResponse {
@@ -52,6 +61,11 @@ export function SiteLogins() {
       qc.invalidateQueries({ queryKey: ["site-sessions"] });
     }
   };
+  const resume = useMutation({
+    mutationFn: (domain: string) => api.post(`/site-sessions/${enc(domain)}/resume`, {}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["site-sessions"] }),
+    onError: (e) => toast(errorMessage(e), true),
+  });
   const remove = useMutation({
     mutationFn: (domain: string) => api.del(`/site-sessions/${enc(domain)}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["site-sessions"] }),
@@ -74,8 +88,9 @@ export function SiteLogins() {
           never the cookies, and cannot add or change logins.
         </p>
         <Alert tone="warning">
-          Use a separate research account, not your personal one: the account can see what it is used for, sites may flag or block accounts used by automation, and
-          anyone who can run lookups in seekr can read pages as this account. seekr waits a few seconds between logged-in requests to the same site.
+          Use a separate research account, not your personal one: sites may flag or block accounts used by automation, and anyone who can run lookups in seekr
+          can read pages as this account. To look like one careful person, seekr keeps one browser profile per login, spaces out page loads at irregular intervals,
+          stops at a daily page limit, reuses pages read in the last 3 hours, and pauses a login as soon as the site shows a security check or rate limit.
         </Alert>
         {d && !d.browser && (
           <Alert tone="danger">
@@ -105,13 +120,26 @@ export function SiteLogins() {
                     {s.last_used && <> · last used {relativeTime(s.last_used)}</>}
                     {s.expires_at && <> · {s.expired ? "expired" : "expires"} {formatDate(s.expires_at)}</>}
                   </div>
+                  <div className="small muted">
+                    {s.used_today} of {s.daily_cap} pages today · about every {s.interval_seconds}s{s.proxy ? <> · via {s.proxy}</> : " · default connection"}
+                  </div>
+                  {s.paused_until && (
+                    <div className="small" style={{ color: "var(--warning, #b7791f)" }}>
+                      Paused until {formatDateTime(s.paused_until)}: {s.pause_reason}. Check the account in your browser before resuming.
+                    </div>
+                  )}
                   {s.last_status && s.last_status.startsWith("error") && <div className="small" style={{ color: "var(--danger)" }}>{s.last_status}</div>}
                 </div>
                 <div className="row" style={{ gap: 4 }}>
+                  {s.paused_until && (
+                    <Button size="sm" icon={<Play />} loading={resume.isPending} onClick={() => resume.mutate(s.domain)} title="Use the login again now">
+                      Resume
+                    </Button>
+                  )}
                   <Button size="sm" icon={<Plug />} loading={testing === s.domain} onClick={() => test(s.domain)} title="Open a page that needs a login and check the result">
                     Test
                   </Button>
-                  <Button size="sm" variant="ghost" iconOnly icon={<RefreshCw />} title="Replace the cookies" onClick={() => setEditing({ domain: s.domain })} />
+                  <Button size="sm" variant="ghost" iconOnly icon={<RefreshCw />} title="Edit: replace the cookies or change limits" onClick={() => setEditing({ domain: s.domain })} />
                   <Button
                     size="sm"
                     variant="ghost"
@@ -135,6 +163,7 @@ export function SiteLogins() {
 }
 
 function StatusBadge({ s }: { s: SiteSession }) {
+  if (s.paused_until) return <Badge tone="warning">paused</Badge>;
   if (s.expired) return <Badge tone="danger">expired</Badge>;
   if (!s.last_status) return <Badge>not used yet</Badge>;
   if (s.last_status === "ok") return <Badge tone="success">working</Badge>;
@@ -148,13 +177,25 @@ function LoginDialog({ sites, existing, onClose }: { sites: Site[]; existing?: S
   const [custom, setCustom] = useState(existing && !known ? existing.domain : "");
   const [label, setLabel] = useState(existing?.label ?? "");
   const [cookies, setCookies] = useState("");
-  const [ua, setUA] = useState(existing?.user_agent ?? "");
+  // The user agent of the browser you log in with keeps the session consistent.
+  const [ua, setUA] = useState(existing ? (existing.user_agent ?? "") : navigator.userAgent);
+  const [proxy, setProxy] = useState(existing?.proxy ?? "");
+  const [intervalSecs, setIntervalSecs] = useState(existing?.custom_limits ? String(existing.interval_seconds) : "");
+  const [cap, setCap] = useState(existing?.custom_limits ? String(existing.daily_cap) : "");
   const qc = useQueryClient();
   const toast = useToast();
   const site = sites.find((s) => s.domain === choice);
   const domain = choice === "other" ? custom.trim() : choice;
   const save = useMutation({
-    mutationFn: () => api.put<SiteSession>(`/site-sessions/${enc(domain)}`, { cookies, label, user_agent: ua }),
+    mutationFn: () =>
+      api.put<SiteSession>(`/site-sessions/${enc(domain)}`, {
+        cookies,
+        label,
+        user_agent: ua,
+        proxy,
+        interval_seconds: Number(intervalSecs) || 0,
+        daily_cap: Number(cap) || 0,
+      }),
     onSuccess: (s) => {
       qc.invalidateQueries({ queryKey: ["site-sessions"] });
       toast(`${s.site} login saved`);
@@ -165,7 +206,7 @@ function LoginDialog({ sites, existing, onClose }: { sites: Site[]; existing?: S
   const example = site ? site.required.map((c) => `${c}=…`).join("; ") : "name=value; name2=value2";
   return (
     <Dialog
-      title={existing ? `Replace the ${existing.site} login` : "Add a site login"}
+      title={existing ? `Edit the ${existing.site} login` : "Add a site login"}
       wide
       onClose={onClose}
       footer={
@@ -212,19 +253,34 @@ function LoginDialog({ sites, existing, onClose }: { sites: Site[]; existing?: S
           </li>
           <li>Do not log out in the browser afterwards: that ends the session. Close the tab instead.</li>
         </ol>
-        <Field label="Cookies" hint={existing ? "Leave empty to keep the saved cookies and only change the account name or user agent." : "Cookie header, JSON export or cookies.txt."}>
+        <Field label="Cookies" hint={existing ? "Leave empty to keep the saved cookies and only change the other settings. New cookies start a new browser profile." : "Cookie header, JSON export or cookies.txt."}>
           <textarea className="input mono" rows={5} style={{ height: "auto", minHeight: 110 }} value={cookies} onChange={(e) => setCookies(e.target.value)} placeholder={example} spellCheck={false} autoComplete="off" />
         </Field>
         <details>
-          <summary className="small">User agent (optional)</summary>
+          <summary className="small">User agent, limits and connection</summary>
           <div className="stack" style={{ marginTop: 8 }}>
-            <p className="small muted">Some sites end a session that suddenly comes from another browser. Using the user agent of the browser you logged in with helps.</p>
-            <div className="row" style={{ gap: 8 }}>
-              <input className="input grow mono" value={ua} onChange={(e) => setUA(e.target.value)} placeholder="Default user agent" />
-              <Button size="sm" onClick={() => setUA(navigator.userAgent)} title="Use the user agent of the browser you are using now">
-                This browser
-              </Button>
+            <Field label="User agent" hint="Sites may end a session that suddenly comes from another browser: use the one you logged in with. This browser fills in the one you are using now.">
+              <div className="row" style={{ gap: 8 }}>
+                <input className="input grow mono" value={ua} onChange={(e) => setUA(e.target.value)} placeholder="seekr's default user agent" />
+                <Button size="sm" onClick={() => setUA(navigator.userAgent)} title="Use the user agent of the browser you are using now">
+                  This browser
+                </Button>
+              </div>
+            </Field>
+            <div className="row wrap" style={{ gap: 12, alignItems: "flex-start" }}>
+              <Field label="Seconds between pages" hint={`Default ${site?.interval_seconds ?? 8}, varied at random.`}>
+                <input className="input" type="number" min={0} max={3600} style={{ width: 120 }} value={intervalSecs} onChange={(e) => setIntervalSecs(e.target.value)} placeholder={String(site?.interval_seconds ?? 8)} />
+              </Field>
+              <Field label="Pages per day" hint={`Default ${site?.daily_cap ?? 100}.`}>
+                <input className="input" type="number" min={0} max={10000} style={{ width: 120 }} value={cap} onChange={(e) => setCap(e.target.value)} placeholder={String(site?.daily_cap ?? 100)} />
+              </Field>
             </div>
+            <Field
+              label="Connection"
+              hint="A proxy this login always uses, so the account is seen from the same place every time (also ignoring case proxies). Empty: seekr's default connection, which for a NAS at home is your home connection."
+            >
+              <input className="input mono" value={proxy} onChange={(e) => setProxy(e.target.value)} placeholder="socks5://host:1080" />
+            </Field>
           </div>
         </details>
       </div>

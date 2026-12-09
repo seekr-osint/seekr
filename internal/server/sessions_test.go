@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -89,9 +91,9 @@ func TestSiteSessions(t *testing.T) {
 	host := strings.TrimPrefix(ts.URL, "http://")
 	domain, _, _ := strings.Cut(host, ":")
 	AllowPrivatePages = true
-	oldInterval := SessionInterval
-	SessionInterval = 0
-	t.Cleanup(func() { AllowPrivatePages = false; SessionInterval = oldInterval })
+	oldPacing := SessionPacing
+	SessionPacing = 0
+	t.Cleanup(func() { AllowPrivatePages = false; SessionPacing = oldPacing })
 	e := newEnv(t, nil)
 
 	cookies := `[{"name":"sid","value":"s3cr3t-cookie","domain":"` + domain + `","path":"/","secure":false}]`
@@ -224,5 +226,134 @@ func TestRenderBlocksPrivateAddresses(t *testing.T) {
 	}
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("the browser reached the private server %d times", n)
+	}
+}
+
+func TestCarefulSessions(t *testing.T) {
+	var loads atomic.Int32
+	var seenReturned atomic.Bool
+	mode := atomic.Value{}
+	mode.Store("ok")
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/favicon.ico" {
+			http.NotFound(w, r)
+			return
+		}
+		loads.Add(1)
+		if c, err := r.Cookie("seen"); err == nil && c.Value == "1" {
+			seenReturned.Store(true)
+		}
+		// The site sets a cookie of its own, as real sites do.
+		http.SetCookie(w, &http.Cookie{Name: "seen", Value: "1", Path: "/", Expires: time.Now().Add(24 * time.Hour)})
+		w.Header().Set("Content-Type", "text/html")
+		switch mode.Load() {
+		case "429":
+			w.WriteHeader(http.StatusTooManyRequests)
+			w.Write([]byte(`<html><body>Slow down</body></html>`))
+		case "challenge":
+			w.Write([]byte(`<html><body><h1>We noticed unusual activity on your account</h1></body></html>`))
+		default:
+			w.Write([]byte(`<html><head><title>Profile ` + r.URL.Path + `</title></head><body><main>` + strings.Repeat("A long post about Berlin. ", 20) + `</main></body></html>`))
+		}
+	}))
+	defer ts.Close()
+	domain, _, _ := strings.Cut(strings.TrimPrefix(ts.URL, "http://"), ":")
+	AllowPrivatePages = true
+	oldPacing := SessionPacing
+	SessionPacing = 0
+	t.Cleanup(func() { AllowPrivatePages = false; SessionPacing = oldPacing })
+	e := newEnv(t, nil)
+	if e.server.BrowserProfilesDir == "" {
+		t.Fatal("no profiles dir")
+	}
+	cookies := `[{"name":"sid","value":"s3cr3t-cookie","domain":"` + domain + `","path":"/"}]`
+	if code := e.do("PUT", "/api/site-sessions/"+domain, map[string]any{"cookies": cookies, "daily_cap": 3, "proxy": "ftp://nope"}, nil); code != 400 {
+		t.Fatalf("bad proxy accepted: %d", code)
+	}
+	if code := e.do("PUT", "/api/site-sessions/"+domain, map[string]any{"cookies": cookies, "daily_cap": 3}, nil); code != 200 {
+		t.Fatalf("save: %d", code)
+	}
+	type page struct {
+		Title    string `json:"title"`
+		Warning  string `json:"warning"`
+		CachedAt string `json:"cached_at"`
+	}
+	read := func(path, extra string) (int, page) {
+		var p page
+		code := e.do("GET", "/api/tools/page?url="+url.QueryEscape(ts.URL+path)+extra, nil, &p)
+		return code, p
+	}
+
+	// The second read of a page comes from the cache: no new load, no count.
+	if code, p := read("/a", "&render=http"); code != 200 || p.CachedAt != "" {
+		t.Fatalf("first read: %d %+v", code, p)
+	}
+	before := loads.Load()
+	if _, p := read("/a", "&render=http"); p.CachedAt == "" || loads.Load() != before {
+		t.Fatalf("not cached: %+v", p)
+	}
+	read("/a", "&render=http&fresh=true") // bypasses the cache: count 2
+	read("/b", "&render=http")            // count 3 = cap
+	code, _ := read("/c", "&render=http")
+	if code != 429 {
+		t.Fatalf("over the daily cap: %d", code)
+	}
+	var list struct {
+		Sessions []SiteSessionView `json:"sessions"`
+	}
+	e.do("GET", "/api/site-sessions", nil, &list)
+	if s := list.Sessions[0]; s.UsedToday != 3 || s.DailyCap != 3 || !s.CustomLimits {
+		t.Fatalf("counts: %+v", s)
+	}
+
+	// A security check pauses the login; reads are refused until resumed.
+	e.do("PUT", "/api/site-sessions/"+domain, map[string]any{"daily_cap": 100}, nil)
+	mode.Store("challenge")
+	if _, p := read("/d", "&render=http"); !strings.Contains(p.Warning, "paused") {
+		t.Fatalf("challenge not detected: %+v", p)
+	}
+	mode.Store("ok")
+	if code, _ := read("/e", "&render=http"); code != 429 {
+		t.Fatalf("paused login used: %d", code)
+	}
+	e.do("GET", "/api/site-sessions", nil, &list)
+	if s := list.Sessions[0]; s.PausedUntil == "" || !strings.Contains(s.PauseReason, "unusual activity") {
+		t.Fatalf("pause: %+v", s)
+	}
+	if code := e.do("POST", "/api/site-sessions/"+domain+"/resume", map[string]any{}, nil); code != 200 {
+		t.Fatalf("resume: %d", code)
+	}
+	if code, _ := read("/e", "&render=http"); code != 200 {
+		t.Fatalf("after resume: %d", code)
+	}
+	mode.Store("429")
+	read("/f", "&render=http")
+	e.do("GET", "/api/site-sessions", nil, &list)
+	if s := list.Sessions[0]; !strings.Contains(s.PauseReason, "429") {
+		t.Fatalf("429: %+v", s)
+	}
+	e.do("POST", "/api/site-sessions/"+domain+"/resume", map[string]any{}, nil)
+	mode.Store("ok")
+
+	// In the browser, the login keeps its profile: the site's own cookie
+	// comes back on the next visit.
+	if e.server.browserPath() == "" {
+		t.Skip("no browser")
+	}
+	seenReturned.Store(false)
+	read("/g", "")
+	read("/h", "")
+	if !seenReturned.Load() {
+		t.Fatal("the browser profile did not keep the site's cookie")
+	}
+	// Replacing the cookies starts a new profile.
+	e.do("PUT", "/api/site-sessions/"+domain, map[string]any{"cookies": cookies}, nil)
+	if _, err := os.Stat(filepath.Join(e.server.BrowserProfilesDir, domain)); err == nil {
+		t.Fatal("the profile was not deleted")
+	}
+	seenReturned.Store(false)
+	read("/i", "")
+	if seenReturned.Load() {
+		t.Fatal("the old profile was kept after replacing the login")
 	}
 }

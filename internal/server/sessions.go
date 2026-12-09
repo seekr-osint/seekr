@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -44,6 +45,19 @@ type SiteSession struct {
 	AddedAt    string          `json:"added_at"`
 	LastUsed   string          `json:"last_used,omitempty"`
 	LastStatus string          `json:"last_status,omitempty"`
+	// Proxy pins the connection logged-in requests use, so the account is
+	// always seen from the same place. Empty means the server's default.
+	Proxy string `json:"proxy,omitempty"`
+	// IntervalSeconds and DailyCap override the site's defaults.
+	IntervalSeconds int `json:"interval_seconds,omitempty"`
+	DailyCap        int `json:"daily_cap,omitempty"`
+	// Day and DayCount count the pages read today (UTC).
+	Day      string `json:"day,omitempty"`
+	DayCount int    `json:"day_count,omitempty"`
+	// PausedUntil is set when the site showed a security check or a rate
+	// limit; the login is not used until then.
+	PausedUntil string `json:"paused_until,omitempty"`
+	PauseReason string `json:"pause_reason,omitempty"`
 }
 
 // SiteSessionView is what the API shows of a session: never cookie values.
@@ -58,6 +72,14 @@ type SiteSessionView struct {
 	LastStatus  string   `json:"last_status,omitempty"`
 	ExpiresAt   string   `json:"expires_at,omitempty"`
 	Expired     bool     `json:"expired"`
+	Proxy       string   `json:"proxy,omitempty"`
+	Interval    int      `json:"interval_seconds"`
+	DailyCap    int      `json:"daily_cap"`
+	UsedToday   int      `json:"used_today"`
+	PausedUntil string   `json:"paused_until,omitempty"`
+	PauseReason string   `json:"pause_reason,omitempty"`
+	// Custom is set when interval or cap differ from the site's defaults.
+	CustomLimits bool `json:"custom_limits"`
 }
 
 // sessionSite describes a well-known site: the domains its login covers,
@@ -68,26 +90,54 @@ type sessionSite struct {
 	Aliases   []string `json:"aliases,omitempty"`
 	Required  []string `json:"required"`
 	LoginWall []string `json:"-"`
+	// Challenge lists the paths of the site's security checks.
+	Challenge []string `json:"-"`
 	TestURL   string   `json:"test_url"`
+	// Interval is the default number of seconds between logged-in page
+	// loads, DailyCap the default number of pages a day.
+	Interval int `json:"interval_seconds"`
+	DailyCap int `json:"daily_cap"`
 }
+
+// Defaults for sites without a preset.
+const defaultSessionInterval, defaultSessionCap = 8, 100
 
 var sessionSites = []sessionSite{
 	{Domain: "x.com", Name: "X (Twitter)", Aliases: []string{"twitter.com"}, Required: []string{"auth_token", "ct0"},
-		LoginWall: []string{"/i/flow/login", "/login", "/i/flow/signup"}, TestURL: "https://x.com/home"},
+		LoginWall: []string{"/i/flow/login", "/login", "/i/flow/signup"}, Challenge: []string{"/account/access", "/account/locked", "/i/flow/consent_flow"},
+		TestURL: "https://x.com/home", Interval: 10, DailyCap: 60},
 	{Domain: "instagram.com", Name: "Instagram", Required: []string{"sessionid"},
-		LoginWall: []string{"/accounts/login", "/challenge"}, TestURL: "https://www.instagram.com/accounts/edit/"},
+		LoginWall: []string{"/accounts/login"}, Challenge: []string{"/challenge", "/accounts/suspended", "/accounts/disabled"},
+		TestURL: "https://www.instagram.com/accounts/edit/", Interval: 15, DailyCap: 40},
 	{Domain: "facebook.com", Name: "Facebook", Required: []string{"c_user", "xs"},
-		LoginWall: []string{"/login", "/checkpoint"}, TestURL: "https://www.facebook.com/me"},
+		LoginWall: []string{"/login"}, Challenge: []string{"/checkpoint"},
+		TestURL: "https://www.facebook.com/me", Interval: 12, DailyCap: 40},
 	{Domain: "linkedin.com", Name: "LinkedIn", Required: []string{"li_at"},
-		LoginWall: []string{"/authwall", "/login", "/checkpoint", "/uas/login"}, TestURL: "https://www.linkedin.com/feed/"},
+		LoginWall: []string{"/authwall", "/login", "/uas/login"}, Challenge: []string{"/checkpoint"},
+		TestURL: "https://www.linkedin.com/feed/", Interval: 20, DailyCap: 30},
 	{Domain: "tiktok.com", Name: "TikTok", Required: []string{"sessionid"},
-		LoginWall: []string{"/login"}, TestURL: "https://www.tiktok.com/setting"},
+		LoginWall: []string{"/login"}, TestURL: "https://www.tiktok.com/setting", Interval: 10, DailyCap: 60},
 	{Domain: "threads.com", Name: "Threads", Aliases: []string{"threads.net"}, Required: []string{"sessionid"},
-		LoginWall: []string{"/login"}, TestURL: "https://www.threads.com/"},
+		LoginWall: []string{"/login"}, Challenge: []string{"/challenge"}, TestURL: "https://www.threads.com/", Interval: 10, DailyCap: 60},
 	{Domain: "reddit.com", Name: "Reddit", Required: []string{"reddit_session"},
-		LoginWall: []string{"/login"}, TestURL: "https://www.reddit.com/settings/"},
+		LoginWall: []string{"/login"}, TestURL: "https://www.reddit.com/settings/", Interval: 5, DailyCap: 150},
 	{Domain: "vk.com", Name: "VK", Required: []string{"remixsid"},
-		LoginWall: []string{"/login"}, TestURL: "https://vk.com/feed"},
+		LoginWall: []string{"/login"}, Challenge: []string{"/challenge"}, TestURL: "https://vk.com/feed", Interval: 8, DailyCap: 80},
+}
+
+// limits returns the interval in seconds and the daily cap of a session.
+func (ss *SiteSession) limits() (interval, dailyCap int) {
+	interval, dailyCap = defaultSessionInterval, defaultSessionCap
+	if site := siteFor(ss.Domain); site != nil {
+		interval, dailyCap = site.Interval, site.DailyCap
+	}
+	if ss.IntervalSeconds > 0 {
+		interval = ss.IntervalSeconds
+	}
+	if ss.DailyCap > 0 {
+		dailyCap = ss.DailyCap
+	}
+	return interval, dailyCap
 }
 
 func siteFor(domain string) *sessionSite {
@@ -142,7 +192,7 @@ func sessionCovers(domain, host string) bool {
 }
 
 var validDomain = func(d string) bool {
-	if d == "" || len(d) > 253 || !strings.Contains(d, ".") {
+	if d == "" || len(d) > 253 || !strings.Contains(d, ".") || strings.Contains(d, "..") {
 		return false
 	}
 	for _, r := range d {
@@ -302,16 +352,7 @@ func (s *Server) sessionFor(ctx context.Context, host string) *SiteSession {
 
 // noteSessionUse records when a session was last used and how it went.
 func (s *Server) noteSessionUse(ctx context.Context, domain, status string) {
-	sessionsMu.Lock()
-	defer sessionsMu.Unlock()
-	ss := s.siteSessions(ctx)
-	for i := range ss {
-		if ss[i].Domain == domain {
-			ss[i].LastUsed = time.Now().UTC().Format(time.RFC3339)
-			ss[i].LastStatus = status
-		}
-	}
-	s.saveSiteSessions(context.WithoutCancel(ctx), ss)
+	s.sessionOutcome(ctx, domain, status, "", 0)
 }
 
 func (ss SiteSession) view() SiteSessionView {
@@ -319,6 +360,15 @@ func (ss SiteSession) view() SiteSessionView {
 		AddedAt: ss.AddedAt, LastUsed: ss.LastUsed, LastStatus: ss.LastStatus}
 	if s := siteFor(ss.Domain); s != nil {
 		v.Site = s.Name
+	}
+	v.Interval, v.DailyCap = ss.limits()
+	v.CustomLimits = ss.IntervalSeconds > 0 || ss.DailyCap > 0
+	v.Proxy = ss.Proxy
+	if ss.Day == today() {
+		v.UsedToday = ss.DayCount
+	}
+	if pausedUntil(&ss) {
+		v.PausedUntil, v.PauseReason = ss.PausedUntil, ss.PauseReason
 	}
 	var earliest float64
 	for _, c := range ss.Cookies {
@@ -379,16 +429,26 @@ func withSession(hc *httpx.Client, ss *SiteSession) *httpx.Client {
 	return &c
 }
 
-// sessionPacer spaces out logged-in requests to one site, so an account is
-// less likely to be flagged for automated use.
+func today() string { return time.Now().UTC().Format("2006-01-02") }
+
+func pausedUntil(ss *SiteSession) bool {
+	t, err := time.Parse(time.RFC3339, ss.PausedUntil)
+	return err == nil && t.After(time.Now())
+}
+
+// sessionPacer spaces out logged-in requests to one site at irregular,
+// human-like intervals, so an account is less likely to be flagged.
 type sessionPacer struct {
 	mu   sync.Mutex
 	next map[string]time.Time
 }
 
-var SessionInterval = 4 * time.Second
+// SessionPacing scales the waits between logged-in requests; tests set it
+// to 0.
+var SessionPacing = 1.0
 
-func (p *sessionPacer) wait(ctx context.Context, domain string) error {
+func (p *sessionPacer) wait(ctx context.Context, domain string, interval int) error {
+	d := time.Duration(float64(interval) * (0.8 + 0.7*rand.Float64()) * SessionPacing * float64(time.Second))
 	p.mu.Lock()
 	if p.next == nil {
 		p.next = map[string]time.Time{}
@@ -398,7 +458,7 @@ func (p *sessionPacer) wait(ctx context.Context, domain string) error {
 	if at.Before(now) {
 		at = now
 	}
-	p.next[domain] = at.Add(SessionInterval)
+	p.next[domain] = at.Add(d)
 	p.mu.Unlock()
 	select {
 	case <-time.After(time.Until(at)):
@@ -406,6 +466,115 @@ func (p *sessionPacer) wait(ctx context.Context, domain string) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// sessionBlocked is returned while a login is paused or used up for today.
+type sessionBlocked struct{ msg string }
+
+func (e *sessionBlocked) Error() string { return e.msg }
+
+// useSession reserves one logged-in page load: it refuses while the login
+// is paused or today's cap is reached, counts the load and waits for the
+// site's interval.
+func (s *Server) useSession(ctx context.Context, domain string) error {
+	sessionsMu.Lock()
+	ss := s.siteSessions(ctx)
+	var cur *SiteSession
+	for i := range ss {
+		if ss[i].Domain == domain {
+			cur = &ss[i]
+		}
+	}
+	if cur == nil {
+		sessionsMu.Unlock()
+		return errors.New("the login was removed")
+	}
+	name := sessionName(cur)
+	interval, dailyCap := cur.limits()
+	if pausedUntil(cur) {
+		t, _ := time.Parse(time.RFC3339, cur.PausedUntil)
+		sessionsMu.Unlock()
+		return &sessionBlocked{"the " + name + " login is paused until " + t.Local().Format("Jan 2 15:04") + " (" + cur.PauseReason +
+			"). Do not retry; ask the investigator to open the page in their own browser (request_visit) instead."}
+	}
+	if cur.Day != today() {
+		cur.Day, cur.DayCount = today(), 0
+	}
+	if cur.DayCount >= dailyCap {
+		sessionsMu.Unlock()
+		return &sessionBlocked{"the " + name + " login has read its " + strconv.Itoa(dailyCap) +
+			" pages for today. It continues tomorrow; until then ask the investigator to open the page in their own browser (request_visit)."}
+	}
+	cur.DayCount++
+	s.saveSiteSessions(context.WithoutCancel(ctx), ss)
+	sessionsMu.Unlock()
+	return s.sessionPace.wait(ctx, domain, interval)
+}
+
+// sessionOutcome records how a logged-in page load went. A security check
+// or rate limit pauses the login: retrying through warnings is what turns
+// a soft flag into a ban.
+func (s *Server) sessionOutcome(ctx context.Context, domain, status, pauseReason string, pause time.Duration) {
+	sessionsMu.Lock()
+	defer sessionsMu.Unlock()
+	ss := s.siteSessions(ctx)
+	for i := range ss {
+		if ss[i].Domain == domain {
+			ss[i].LastUsed = time.Now().UTC().Format(time.RFC3339)
+			ss[i].LastStatus = status
+			if pause > 0 {
+				ss[i].PausedUntil = time.Now().Add(pause).UTC().Format(time.RFC3339)
+				ss[i].PauseReason = pauseReason
+			}
+		}
+	}
+	s.saveSiteSessions(context.WithoutCancel(ctx), ss)
+}
+
+// Pauses after a warning from a site.
+var (
+	PauseAfterRateLimit = time.Hour
+	PauseAfterChallenge = 12 * time.Hour
+)
+
+var challengeText = []string{"unusual activity", "suspicious activity", "automated behavior", "automated activity", "rate limit exceeded",
+	"confirm it's you", "confirm it\u2019s you", "verify you're human", "verify you are human", "are you a robot", "help us confirm",
+	"temporarily blocked", "temporarily restricted", "your account has been locked", "your account has been suspended", "too many requests"}
+
+var challengeHTML = []string{"g-recaptcha", "h-captcha", "hcaptcha.com/", "arkoselabs.com", "funcaptcha", "challenges.cloudflare.com"}
+
+// detectChallenge reports why a logged-in page looks like a security check
+// or a rate limit, with how long to pause the login; "" if it does not.
+func detectChallenge(domain string, status int, finalURL, html, text string) (string, time.Duration) {
+	if status == 429 {
+		return "the site answered 429 Too Many Requests", PauseAfterRateLimit
+	}
+	if u, err := url.Parse(finalURL); err == nil {
+		if site := siteFor(domain); site != nil {
+			p := strings.ToLower(u.Path)
+			for _, c := range site.Challenge {
+				if p == c || strings.HasPrefix(p, c+"/") {
+					return "the site showed a security check (" + u.Path + ")", PauseAfterChallenge
+				}
+			}
+		}
+	}
+	// Only short pages: a long profile may quote these words in a post.
+	if len(text) < 2500 {
+		lt := strings.ToLower(text)
+		for _, m := range challengeText {
+			if strings.Contains(lt, m) {
+				return "the site said \"" + m + "\"", PauseAfterChallenge
+			}
+		}
+		lh := strings.ToLower(html)
+		for _, m := range challengeHTML {
+			if strings.Contains(lh, m) {
+				return "the site showed a captcha", PauseAfterChallenge
+			}
+		}
+	}
+	return "", 0
 }
 
 // --- API ------------------------------------------------------------------------
@@ -440,11 +609,26 @@ func (s *Server) handlePutSiteSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Cookies   string `json:"cookies"`
-		Label     string `json:"label"`
-		UserAgent string `json:"user_agent"`
+		Cookies         string `json:"cookies"`
+		Label           string `json:"label"`
+		UserAgent       string `json:"user_agent"`
+		Proxy           string `json:"proxy"`
+		IntervalSeconds int    `json:"interval_seconds"`
+		DailyCap        int    `json:"daily_cap"`
 	}
 	if !readJSON(w, r, &body) {
+		return
+	}
+	body.Proxy = strings.TrimSpace(body.Proxy)
+	if body.Proxy != "" {
+		pu, err := url.Parse(body.Proxy)
+		if err != nil || pu.Host == "" || (pu.Scheme != "http" && pu.Scheme != "https" && pu.Scheme != "socks5" && pu.Scheme != "socks5h") {
+			writeError(w, http.StatusBadRequest, "the proxy must look like socks5://host:port or http://host:port")
+			return
+		}
+	}
+	if body.IntervalSeconds < 0 || body.IntervalSeconds > 3600 || body.DailyCap < 0 || body.DailyCap > 10000 {
+		writeError(w, http.StatusBadRequest, "the interval must be 0 to 3600 seconds and the daily cap 0 to 10000 pages")
 		return
 	}
 	sessionsMu.Lock()
@@ -460,6 +644,7 @@ func (s *Server) handlePutSiteSession(w http.ResponseWriter, r *http.Request) {
 		// Only the label or user agent changes.
 		ss[idx].Label = strings.TrimSpace(body.Label)
 		ss[idx].UserAgent = strings.TrimSpace(body.UserAgent)
+		ss[idx].Proxy, ss[idx].IntervalSeconds, ss[idx].DailyCap = body.Proxy, body.IntervalSeconds, body.DailyCap
 	} else {
 		cookies, err := parseCookies(body.Cookies, domain)
 		if err != nil {
@@ -467,8 +652,13 @@ func (s *Server) handlePutSiteSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		n := SiteSession{Domain: domain, Label: strings.TrimSpace(body.Label), Cookies: cookies,
-			UserAgent: strings.TrimSpace(body.UserAgent), AddedAt: time.Now().UTC().Format(time.RFC3339)}
+			UserAgent: strings.TrimSpace(body.UserAgent), AddedAt: time.Now().UTC().Format(time.RFC3339),
+			Proxy: body.Proxy, IntervalSeconds: body.IntervalSeconds, DailyCap: body.DailyCap}
+		// A new login starts with a new browser profile.
+		s.removeProfile(domain)
+		s.pages.clear(domain + "|")
 		if idx >= 0 {
+			n.Day, n.DayCount = ss[idx].Day, ss[idx].DayCount // today's count stays with the site
 			ss[idx] = n
 		} else {
 			ss = append(ss, n)
@@ -500,7 +690,33 @@ func (s *Server) handleDeleteSiteSession(w http.ResponseWriter, r *http.Request)
 		s.writeStoreError(w, err)
 		return
 	}
+	s.removeProfile(domain)
+	s.pages.clear(domain + "|")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleResumeSiteSession lifts a pause after a security check, once the
+// investigator has looked at the account in their browser.
+func (s *Server) handleResumeSiteSession(w http.ResponseWriter, r *http.Request) {
+	if !requireWebAdmin(w, r) {
+		return
+	}
+	domain := sessionDomain(urlParam(r, "domain"))
+	sessionsMu.Lock()
+	defer sessionsMu.Unlock()
+	ss := s.siteSessions(r.Context())
+	for i := range ss {
+		if ss[i].Domain == domain {
+			ss[i].PausedUntil, ss[i].PauseReason, ss[i].LastStatus = "", "", ""
+			if err := s.saveSiteSessions(r.Context(), ss); err != nil {
+				s.writeStoreError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, ss[i].view())
+			return
+		}
+	}
+	writeError(w, http.StatusNotFound, "no login saved for "+domain)
 }
 
 // handleTestSiteSession opens a page of the site that needs a login and
@@ -520,7 +736,7 @@ func (s *Server) handleTestSiteSession(w http.ResponseWriter, r *http.Request) {
 	if site := siteFor(domain); site != nil {
 		target = site.TestURL
 	}
-	p, err := s.readPage(ctx, target, "", 2000, "auto")
+	p, err := s.readPage(ctx, target, "", 2000, "auto", true)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": err.Error()})
 		return

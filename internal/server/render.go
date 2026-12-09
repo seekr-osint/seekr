@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,9 +27,11 @@ type renderOptions struct {
 	UserAgent  string
 	Cookies    []SessionCookie
 	Screenshot bool
-	// AllowPrivate lets the page load local addresses (only for evidence
-	// capture by a person, which never allowed less).
+	// AllowPrivate lets the page load local addresses.
 	AllowPrivate bool
+	// Profile is the domain of a site login whose persistent browser
+	// profile to use; empty for a throwaway profile.
+	Profile string
 }
 
 // rendered is a page as a browser shows it after running its scripts.
@@ -65,11 +69,26 @@ func (s *Server) renderPage(ctx context.Context, target string, o renderOptions)
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	dir, err := os.MkdirTemp("", "seekr-render-")
-	if err != nil {
-		return nil, err
+	// A login keeps its own profile: the site then sees the same device,
+	// with the cookies it set itself, instead of a new one each time.
+	var dir string
+	if o.Profile != "" && s.BrowserProfilesDir != "" {
+		unlock := lockProfile(o.Profile)
+		defer unlock()
+		dir = filepath.Join(s.BrowserProfilesDir, o.Profile)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		for _, f := range []string{"SingletonLock", "SingletonSocket", "SingletonCookie"} {
+			os.Remove(filepath.Join(dir, f)) // left behind by a crash; we hold the lock
+		}
+	} else {
+		var err error
+		if dir, err = os.MkdirTemp("", "seekr-render-"); err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(dir)
 	}
-	defer os.RemoveAll(dir)
 
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.ExecPath(bin), chromedp.NoSandbox, chromedp.UserDataDir(dir),
@@ -91,6 +110,8 @@ func (s *Server) renderPage(ctx context.Context, target string, o renderOptions)
 	defer cancelA()
 	bctx, cancelB := chromedp.NewContext(actx)
 	defer cancelB()
+	// Close the browser properly, so a kept profile saves its cookies.
+	defer chromedp.Cancel(bctx)
 
 	// Every request pauses here first: local addresses are refused, and so
 	// are images, media and fonts unless a screenshot is wanted.
@@ -134,6 +155,28 @@ func (s *Server) renderPage(ctx context.Context, target string, o renderOptions)
 		}
 	}()
 
+	// A kept profile may hold cookies the site renewed since they were
+	// saved: only add the saved cookies it lacks.
+	if len(o.Cookies) > 0 && o.Profile != "" {
+		have := map[string]bool{}
+		var urls []string
+		for _, c := range o.Cookies {
+			h := strings.TrimPrefix(c.Domain, ".")
+			urls = append(urls, "https://"+h+c.Path, "http://"+h+c.Path)
+		}
+		if res, err := chromedp.Call(bctx, network.GetCookies, network.GetCookiesParams{URLs: urls}); err == nil {
+			for _, c := range res.Cookies {
+				have[c.Name+"|"+strings.TrimPrefix(c.Domain, ".")] = true
+			}
+		}
+		var missing []SessionCookie
+		for _, c := range o.Cookies {
+			if !have[c.Name+"|"+strings.TrimPrefix(c.Domain, ".")] {
+				missing = append(missing, c)
+			}
+		}
+		o.Cookies = missing
+	}
 	if len(o.Cookies) > 0 {
 		var params []*network.CookieParam
 		for _, c := range o.Cookies {
@@ -224,30 +267,44 @@ func (h *hostCache) check(ctx context.Context, host string) error {
 // readPage reads a page for the page tool, with the saved login of its site
 // if there is one. mode is "auto" (a browser for sites with a login, and for
 // pages that come back nearly empty without one), "browser" or "http".
-func (s *Server) readPage(ctx context.Context, target, personID string, maxChars int, mode string) (*tools.Page, error) {
+// Unless fresh is set, a page read in the last hours comes from the cache.
+func (s *Server) readPage(ctx context.Context, target, personID string, maxChars int, mode string, fresh bool) (*tools.Page, error) {
 	u, err := url.Parse(target)
 	if err != nil {
 		return nil, err
+	}
+	sess := s.sessionFor(ctx, u.Hostname())
+	key := mode + "|" + strconv.Itoa(maxChars) + "|" + target
+	if sess != nil {
+		key = sess.Domain + "|" + key
+	}
+	if !fresh {
+		if p := s.pages.get(key); p != nil {
+			return p, nil
+		}
 	}
 	cs := s.clientsFor(ctx, personID)
 	proxy := ""
 	if personID != "" {
 		proxy = s.Store.PersonProxy(ctx, personID)
 	}
-	sess := s.sessionFor(ctx, u.Hostname())
-	hasBrowser := s.browserPath() != ""
 	if sess != nil {
-		if err := s.sessionPace.wait(ctx, sess.Domain); err != nil {
+		// A login always uses its own connection (or the default one), never
+		// a case's: the account should be seen from the same place.
+		proxy = sess.Proxy
+		cs = s.clientsForProxy(sess.Proxy)
+		if err := s.useSession(ctx, sess.Domain); err != nil {
 			return nil, err
 		}
 	}
-
+	hasBrowser := s.browserPath() != ""
 	useBrowser := mode == "browser" || (mode != "http" && sess != nil && hasBrowser)
 	var p *tools.Page
+	var html []byte
 	if useBrowser {
 		o := renderOptions{Proxy: proxy}
 		if sess != nil {
-			o.Cookies, o.UserAgent = sess.Cookies, sess.UserAgent
+			o.Cookies, o.UserAgent, o.Profile = sess.Cookies, sess.UserAgent, sess.Domain
 		}
 		r, err := s.renderPage(ctx, target, o)
 		if err != nil {
@@ -259,7 +316,7 @@ func (s *Server) readPage(ctx context.Context, target, personID string, maxChars
 		if p, err = tools.ParsePage(target, r.FinalURL, r.Status, firstNonEmpty(r.MimeType, "text/html"), r.HTML, maxChars); err != nil {
 			return nil, err
 		}
-		p.Rendered = true
+		p.Rendered, html = true, r.HTML
 	} else {
 		hc := publicOnly(cs.HTTP)
 		if sess != nil {
@@ -282,19 +339,108 @@ func (s *Server) readPage(ctx context.Context, target, personID string, maxChars
 		}
 	}
 	if sess != nil {
-		p.Session = sessionName(sess)
-		status := "ok"
-		if loginWall(sess.Domain, p.FinalURL) {
-			status = "login required"
-			p.Warning = "The saved " + sessionName(sess) + " login was not accepted (the site showed its login page). It has probably expired: log in again in your browser and save new cookies in Settings → Site logins."
-		} else if !useBrowser && !hasBrowser {
-			p.Warning = "No Chromium-based browser was found, so the page was read without running its scripts and may be incomplete."
+		name := sessionName(sess)
+		p.Session = name
+		if reason, pause := detectChallenge(sess.Domain, p.Status, p.FinalURL, string(html), p.Text); reason != "" {
+			s.sessionOutcome(ctx, sess.Domain, "paused", reason, pause)
+			p.Warning = "The " + name + " login met a security check or rate limit (" + reason + "), so seekr paused it for " + pause.String() +
+				". Do not retry; ask the investigator to open the page in their own browser (request_visit)."
+		} else if loginWall(sess.Domain, p.FinalURL) {
+			s.noteSessionUse(ctx, sess.Domain, "login required")
+			p.Warning = "The saved " + name + " login was not accepted (the site showed its login page). It has probably expired: log in again in your browser and save new cookies in Settings → Site logins."
+		} else {
+			s.noteSessionUse(ctx, sess.Domain, "ok")
+			if !useBrowser && !hasBrowser {
+				p.Warning = "No Chromium-based browser was found, so the page was read without running its scripts and may be incomplete."
+			}
 		}
-		s.noteSessionUse(ctx, sess.Domain, status)
 	} else if site := siteForHost(u.Hostname()); site != nil && (loginWall(site.Domain, p.FinalURL) || len(strings.TrimSpace(p.Text)) < 200) {
-		p.Warning = site.Name + " shows little without a login. An admin can add one in Settings → Site logins."
+		p.Warning = site.Name + " shows little without a login. An admin can add one in Settings → Site logins, or ask the investigator to open the page (request_visit)."
+	}
+	if p.Warning == "" && p.Status < 400 {
+		s.pages.put(key, p)
 	}
 	return p, nil
+}
+
+// --- profiles and cache ----------------------------------------------------------
+
+var profileLocks sync.Map
+
+// lockProfile serializes the use of one browser profile: Chromium refuses a
+// profile that another instance has open.
+func lockProfile(domain string) func() {
+	m, _ := profileLocks.LoadOrStore(domain, &sync.Mutex{})
+	mu := m.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+// removeProfile deletes the browser profile of a login.
+func (s *Server) removeProfile(domain string) {
+	if s.BrowserProfilesDir == "" || !validDomain(domain) {
+		return
+	}
+	unlock := lockProfile(domain)
+	defer unlock()
+	os.RemoveAll(filepath.Join(s.BrowserProfilesDir, domain))
+}
+
+// PageCacheTTL is how long a read page is reused: the AI often revisits
+// pages, and every logged-in load counts against the account.
+var PageCacheTTL = 3 * time.Hour
+
+const pageCacheMax = 300
+
+type pageCache struct {
+	mu sync.Mutex
+	m  map[string]cachedPage
+}
+
+type cachedPage struct {
+	p  tools.Page
+	at time.Time
+}
+
+func (c *pageCache) get(key string) *tools.Page {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.m[key]
+	if !ok || time.Since(e.at) > PageCacheTTL {
+		return nil
+	}
+	p := e.p
+	p.CachedAt = e.at.UTC().Format(time.RFC3339)
+	return &p
+}
+
+func (c *pageCache) put(key string, p *tools.Page) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]cachedPage{}
+	}
+	if len(c.m) >= pageCacheMax {
+		var oldest string
+		var at time.Time
+		for k, e := range c.m {
+			if oldest == "" || e.at.Before(at) {
+				oldest, at = k, e.at
+			}
+		}
+		delete(c.m, oldest)
+	}
+	c.m[key] = cachedPage{p: *p, at: time.Now()}
+}
+
+func (c *pageCache) clear(prefix string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.m {
+		if strings.HasPrefix(k, prefix) {
+			delete(c.m, k)
+		}
+	}
 }
 
 // siteForHost returns the well-known site a host belongs to.

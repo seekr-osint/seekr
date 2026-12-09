@@ -44,7 +44,10 @@ type Server struct {
 	ServicesFile string
 	// SiteListsDir holds downloaded site lists (Sherlock, Maigret, ...).
 	SiteListsDir string
-	Log          *slog.Logger
+	// BrowserProfilesDir keeps one browser profile per site login, so a
+	// site sees the same device every time.
+	BrowserProfilesDir string
+	Log                *slog.Logger
 
 	HTTP     *httpx.Client
 	Net      *netintel.Client
@@ -63,6 +66,7 @@ type Server struct {
 	mcpLimiter   *rateLimiter
 	apiOnce      sync.Once
 	sessionPace  sessionPacer
+	pages        pageCache
 	apiHandler   http.Handler
 	monitorMu    sync.Mutex
 	ext          *extRuns
@@ -99,6 +103,7 @@ func New(st *store.Store, cfg config.Config, version string, frontend fs.FS) (*S
 	if dir, err := config.Dir(); err == nil {
 		s.ServicesFile = filepath.Join(dir, "services.json")
 		s.SiteListsDir = filepath.Join(dir, "sitelists")
+		s.BrowserProfilesDir = filepath.Join(dir, "browser-profiles")
 	}
 	s.loadCustomServices()
 	return s, nil
@@ -219,6 +224,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Put("/site-sessions/{domain}", s.handlePutSiteSession)
 		r.Delete("/site-sessions/{domain}", s.handleDeleteSiteSession)
 		r.Post("/site-sessions/{domain}/test", s.handleTestSiteSession)
+		r.Post("/site-sessions/{domain}/resume", s.handleResumeSiteSession)
 	})
 	r.Post("/auth/password", s.handleChangePassword)
 	r.Get("/tokens", s.handleListTokens)
@@ -228,6 +234,7 @@ func (s *Server) routes(r chi.Router) {
 	r.Get("/mcp", s.handleMCPGet)
 	r.Get("/mcp/info", s.handleMCPInfo)
 	r.Get("/mcp/prompts/{name}", s.handleMCPPrompt)
+	r.Get("/extension.zip", s.handleExtensionZip)
 
 	r.Get("/people", s.handleListPeople)
 	r.Post("/people", s.handleCreatePerson)
@@ -321,9 +328,14 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/report.pdf", s.handleCaseReportPDF)
 	})
 	r.Post("/evidence", s.handleCaptureEvidence)
+	r.Post("/evidence/browser", s.handleBrowserCapture)
+	r.Get("/visits", s.handleListVisits)
+	r.Post("/visits", s.handleCreateVisit)
+	r.Put("/visits/{id}", s.handleUpdateVisit)
 	r.Route("/evidence/{id}", func(r chi.Router) {
 		r.Use(s.evidenceAccess)
 		r.Get("/", s.handleGetEvidence)
+		r.Get("/text", s.handleEvidenceText)
 		r.Get("/html", s.handleEvidenceHTML)
 		r.Get("/screenshot", s.handleEvidenceScreenshot)
 		r.Put("/", s.handleUpdateEvidence)

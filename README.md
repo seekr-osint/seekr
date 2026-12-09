@@ -319,19 +319,52 @@ captures, waits for the scripts to load the posts and scrolls a little to load m
    that site and tells you when the login cookie is missing.
 3. Click **Test** to check that the site accepts the login.
 
+To look like one careful person rather than a scraper, seekr:
+
+- keeps **one browser profile per login** (in the config directory), so the site sees the
+  same device each time, with the cookies it renewed itself;
+- spaces out logged-in page loads at **irregular intervals** (X 10 s, Instagram 15 s, LinkedIn
+  20 s … on average) and stops at a **daily page limit** (X 60, Instagram 40, LinkedIn 30 …),
+  both adjustable per login;
+- **reuses pages** read in the last 3 hours instead of loading them again;
+- **pauses a login** as soon as the site shows a security check, a captcha or "unusual
+  activity" (12 hours) or answers 429 Too Many Requests (1 hour). Check the account in your
+  browser, then click *Resume*. Retrying through warnings is what turns a soft flag into a ban;
+- always uses the login's **own connection**: a proxy you set for the login, or seekr's default
+  connection (your home connection on a NAS), never a case's proxy, so the account is seen from
+  the same place every time. Set the user agent of the browser you logged in with (the dialog
+  fills it in for you).
+
 Things to know:
 
 - The cookies are stored in seekr's database, are never shown again and are only sent to
   their own site. API tokens and AI clients can use a login but cannot see, add or change one.
 - Anyone who can run lookups in seekr reads pages as that account, and the site sees what the
-  account looks at. Sites may flag or block accounts used by automation; seekr waits 4 seconds
-  between logged-in requests to the same site.
+  account looks at. Warm up a new research account by hand for a week or two (photo, a few
+  posts and follows) before seekr uses it, and keep spares: some will still be lost.
 - When a session expires, results say that the site showed its login page and the login is
   marked *login required*. Log in again and replace the cookies.
 - This needs a Chromium-based browser on the server. The Docker image includes Chromium
   (build with `--build-arg WITH_BROWSER=0` to leave it out); elsewhere install Chromium or
   set `capture.browser_path`. Without a browser, cookies are still sent with plain requests,
   which helps for some sites but not for X or Instagram.
+- seekr does not try to hide that its browser is automated, solve captchas or rotate accounts
+  and proxies to get around blocks: when a site pushes back, it stops and asks a person.
+
+### Browser extension and pages to visit
+
+The safest way to read X or Instagram is to let a person do the browsing. The **seekr capture**
+extension (Settings → Access & AI → Browser extension → Download) captures the page in your
+current tab, as it appears after its scripts ran and with a screenshot, as evidence on a
+person. Load it unpacked in Chrome, Edge or Brave (`chrome://extensions`, Developer mode, Load
+unpacked) or temporarily in Firefox (`about:debugging`), and connect it to your seekr server
+with a *Read & write* API token. It asks for permission to reach that server and nothing else.
+
+AI clients use this too: with `request_visit` they ask you to open a page they could not or
+should not load themselves, with a reason ("probably her second account: same employer in the
+bio"). The requests appear under *Pages to visit* on the person's Evidence tab and in the
+extension, with an Open button. Capturing the page answers the request, and the AI reads it
+with `list_visits` and `read_capture`. A capture contains what your account sees on that page.
 
 **Local (stdio).** The client starts seekr itself. For Claude Code:
 

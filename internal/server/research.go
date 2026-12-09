@@ -353,8 +353,13 @@ func (s *Server) handleToolPage(w http.ResponseWriter, r *http.Request) {
 	if mode != "browser" && mode != "http" {
 		mode = "auto"
 	}
-	p, err := s.readPage(ctx, u.String(), r.URL.Query().Get("person_id"), maxChars, mode)
+	fresh := r.URL.Query().Get("fresh") == "true" || r.URL.Query().Get("fresh") == "1"
+	p, err := s.readPage(ctx, u.String(), r.URL.Query().Get("person_id"), maxChars, mode, fresh)
 	if err != nil {
+		if sb, ok := err.(*sessionBlocked); ok {
+			writeError(w, http.StatusTooManyRequests, sb.msg)
+			return
+		}
 		writeError(w, http.StatusBadGateway, httpx.Explain(err))
 		return
 	}

@@ -345,7 +345,39 @@ func (s *Server) handleCaptureEvidence(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, msg)
 		return
 	}
+	// A person capturing a page an AI asked for answers that request.
+	if actorFrom(r.Context()).Via == "web" {
+		s.Store.CompleteVisits(r.Context(), e.URL, e.PersonID, e.ID)
+	}
 	writeJSON(w, http.StatusCreated, e)
+}
+
+// evidenceTarget checks that the actor may add evidence to the case and
+// person, and returns the proxy lookups for them use.
+func (s *Server) evidenceTarget(ctx context.Context, caseID, personID string) (proxy string, status int, msg string) {
+	a := actorFrom(ctx)
+	if caseID == "" && personID == "" {
+		return "", http.StatusBadRequest, "case_id or person_id is required"
+	}
+	if caseID != "" {
+		c, err := s.Store.GetCase(ctx, caseID)
+		if err != nil || !a.Access.CanSeeCase(c.ID) {
+			return "", http.StatusBadRequest, "case does not exist"
+		}
+		if !a.Access.CanEditCase(c.ID) {
+			return "", http.StatusForbidden, "you can only view this case"
+		}
+		proxy = c.Proxy
+	}
+	if personID != "" {
+		if _, err := s.Store.GetPerson(ctx, personID); err != nil || !a.Access.CanSeePerson(personID) {
+			return "", http.StatusBadRequest, "person does not exist"
+		}
+		if proxy == "" {
+			proxy = s.Store.PersonProxy(ctx, personID)
+		}
+	}
+	return proxy, 0, ""
 }
 
 // captureEvidence fetches a page, hashes it, optionally screenshots it with
@@ -357,27 +389,9 @@ func (s *Server) captureEvidence(ctx context.Context, req CaptureRequest) (store
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return store.Evidence{}, http.StatusBadRequest, "url must be an http(s) URL"
 	}
-	if req.CaseID == "" && req.PersonID == "" {
-		return store.Evidence{}, http.StatusBadRequest, "case_id or person_id is required"
-	}
-	proxy := ""
-	if req.CaseID != "" {
-		c, err := s.Store.GetCase(ctx, req.CaseID)
-		if err != nil || !a.Access.CanSeeCase(c.ID) {
-			return store.Evidence{}, http.StatusBadRequest, "case does not exist"
-		}
-		if !a.Access.CanEditCase(c.ID) {
-			return store.Evidence{}, http.StatusForbidden, "you can only view this case"
-		}
-		proxy = c.Proxy
-	}
-	if req.PersonID != "" {
-		if _, err := s.Store.GetPerson(ctx, req.PersonID); err != nil || !a.Access.CanSeePerson(req.PersonID) {
-			return store.Evidence{}, http.StatusBadRequest, "person does not exist"
-		}
-		if proxy == "" {
-			proxy = s.Store.PersonProxy(ctx, req.PersonID)
-		}
+	proxy, status, msg := s.evidenceTarget(ctx, req.CaseID, req.PersonID)
+	if status != 0 {
+		return store.Evidence{}, status, msg
 	}
 	// Captures requested by scripts and AI clients may not reach into the
 	// local network; a person in the web interface may capture anything.
@@ -435,21 +449,29 @@ func (s *Server) captureEvidence(ctx context.Context, req CaptureRequest) (store
 // headless browser, so the evidence shows what the logged-in account sees.
 func (s *Server) captureWithSession(ctx context.Context, req CaptureRequest, proxy string, sess *SiteSession) (store.Evidence, int, string) {
 	a := actorFrom(ctx)
-	if err := s.sessionPace.wait(ctx, sess.Domain); err != nil {
+	if err := s.useSession(ctx, sess.Domain); err != nil {
+		if sb, ok := err.(*sessionBlocked); ok {
+			return store.Evidence{}, http.StatusTooManyRequests, sb.msg
+		}
 		return store.Evidence{}, http.StatusBadGateway, err.Error()
 	}
-	r, err := s.renderPage(ctx, req.URL, renderOptions{Proxy: proxy, Cookies: sess.Cookies, UserAgent: sess.UserAgent, Screenshot: req.Screenshot})
+	// The login's own connection, not the case's (see readPage).
+	r, err := s.renderPage(ctx, req.URL, renderOptions{Proxy: sess.Proxy, Cookies: sess.Cookies, UserAgent: sess.UserAgent,
+		Screenshot: req.Screenshot, Profile: sess.Domain})
 	if err != nil {
 		s.noteSessionUse(ctx, sess.Domain, "error: "+err.Error())
 		return store.Evidence{}, http.StatusBadGateway, "could not load the page: " + err.Error()
 	}
 	note := strings.TrimSpace(req.Note + "\n(captured in a browser logged in to " + sessionName(sess) + ")")
-	status := "ok"
-	if loginWall(sess.Domain, r.FinalURL) {
-		status = "login required"
+	if reason, pause := detectChallenge(sess.Domain, r.Status, r.FinalURL, string(r.HTML), ""); reason != "" {
+		s.sessionOutcome(ctx, sess.Domain, "paused", reason, pause)
+		note += "\n(the site showed a security check or rate limit: " + reason + "; the login is paused for " + pause.String() + ")"
+	} else if loginWall(sess.Domain, r.FinalURL) {
+		s.noteSessionUse(ctx, sess.Domain, "login required")
 		note += "\n(the site showed its login page: the saved login has probably expired)"
+	} else {
+		s.noteSessionUse(ctx, sess.Domain, "ok")
 	}
-	s.noteSessionUse(ctx, sess.Domain, status)
 	e := store.Evidence{
 		CaseID: req.CaseID, PersonID: req.PersonID, URL: req.URL, FinalURL: r.FinalURL,
 		Note: strings.TrimSpace(note), StatusCode: r.Status, Headers: map[string]string{"Content-Type": firstNonEmpty(r.MimeType, "text/html")},

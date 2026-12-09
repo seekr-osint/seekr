@@ -266,4 +266,21 @@ CREATE TABLE evidence (
 CREATE INDEX evidence_case ON evidence(case_id);
 CREATE INDEX evidence_person ON evidence(person_id);
 `,
+	// v3: pages the AI asks the investigator to open in their own browser.
+	`
+CREATE TABLE visit_requests (
+	id           TEXT PRIMARY KEY,
+	person_id    TEXT REFERENCES people(id) ON DELETE CASCADE,
+	case_id      TEXT REFERENCES cases(id) ON DELETE CASCADE,
+	url          TEXT NOT NULL,
+	reason       TEXT NOT NULL DEFAULT '',
+	requested_by TEXT NOT NULL DEFAULT '',
+	status       TEXT NOT NULL DEFAULT 'pending',
+	evidence_id  TEXT REFERENCES evidence(id) ON DELETE SET NULL,
+	created_at   TEXT NOT NULL,
+	done_at      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX visit_requests_status ON visit_requests(status);
+CREATE INDEX visit_requests_person ON visit_requests(person_id);
+`,
 }
