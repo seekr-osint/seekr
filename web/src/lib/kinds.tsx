@@ -37,7 +37,7 @@ export const KIND_META: Record<string, { label: string; plural: string; icon: Re
   other: { label: "Other", plural: "Other", icon: <Globe />, placeholder: "Value" },
 };
 
-export const LOOKUP_KINDS = new Set(["email", "phone", "ip", "domain", "website"]);
+export const LOOKUP_KINDS = new Set(["email", "phone", "ip", "domain", "website", "crypto"]);
 
 export const GENDERS = ["", "Female", "Male", "Other"];
 export const CIVIL_STATUS = ["", "Single", "In a relationship", "Married", "Divorced", "Separated", "Widowed"];

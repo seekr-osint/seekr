@@ -8,6 +8,7 @@ import { KIND_META, LOOKUP_KINDS } from "../../lib/kinds";
 import { formatDate, relativeTime } from "../../lib/format";
 import { Badge, Button, CopyButton, Dialog, Empty, Field, useConfirm, useToast } from "../../components/ui";
 import { LookupView } from "../../components/results";
+import { WalletLookupView, type WalletLookup } from "../../components/wallet";
 import { useRefreshPerson } from "./PersonPage";
 import { ExpandDialog, ImportDialog } from "./automation";
 
@@ -40,7 +41,7 @@ export function IdentifiersTab({ person }: { person: PersonDetail }) {
         <Button icon={<FileInput />} onClick={() => setImporting(true)} title="Import Sherlock, Maigret or SpiderFoot results">
           Import results
         </Button>
-        <span className="muted small">Emails, phone numbers, IPs and domains can be looked up directly from here.</span>
+        <span className="muted small">Emails, phone numbers, IPs, domains and crypto wallets can be looked up directly from here.</span>
       </div>
       {suggested.length > 0 && (
         <div className="notice-bar" style={{ marginBottom: 0 }}>
@@ -194,7 +195,11 @@ function ItemRow({ item, personId, onEdit }: { item: Item; personId: string; onE
           <div className="faint small" style={{ marginBottom: 8 }}>
             Looked up {relativeTime(item.data.looked_up_at)}
           </div>
-          <LookupView kind={item.kind} data={item.data.lookup} />
+          {item.kind === "crypto" ? (
+            <WalletLookupView r={item.data.lookup as WalletLookup} personId={item.person_id} />
+          ) : (
+            <LookupView kind={item.kind} data={item.data.lookup} />
+          )}
         </div>
       )}
     </>

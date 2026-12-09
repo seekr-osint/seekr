@@ -70,8 +70,9 @@ export default function Graph() {
         to: e.to,
         label: e.type === "identifier" ? undefined : e.label,
         arrows: e.type === "relation" ? { to: { enabled: true, scaleFactor: 0.5 } } : undefined,
-        dashes: e.type === "membership",
-        color: { color: border, highlight: color("person") },
+        dashes: e.type === "membership" ? true : e.type === "transaction" ? [2, 4] : false,
+        width: e.type === "transaction" ? 2 : 1,
+        color: e.type === "transaction" ? { color: cssVar("--success"), highlight: cssVar("--success") } : { color: border, highlight: color("person") },
         font: { color: cssVar("--text-2"), size: 10, strokeWidth: 3, strokeColor: surface, face: "inherit" },
         smooth: false,
       })),
@@ -138,6 +139,10 @@ export default function Graph() {
           <span>
             <i style={{ border: "2px solid var(--text-3)" }} />
             Identifier
+          </span>
+          <span title="Their wallets sent each other funds (from wallet lookups)">
+            <i style={{ height: 0, width: 14, borderRadius: 0, borderTop: "2px dotted var(--success)" }} />
+            Transactions
           </span>
           <span className="faint">
             {counts.people} people · {counts.orgs} orgs · {counts.ids} identifiers · double-click to open

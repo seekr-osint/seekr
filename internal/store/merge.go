@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -69,6 +70,32 @@ func (s *Store) SuggestLinks(ctx context.Context, personID string) ([]LinkSugges
 		sug.Score += w
 	}
 	rows.Close()
+	// Wallets that transacted with each other, from stored wallet lookups.
+	links, err := s.TransactionLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range links {
+		other, mine, theirs := l.PersonB, l.WalletA, l.WalletB
+		switch personID {
+		case l.PersonA:
+		case l.PersonB:
+			other, mine, theirs = l.PersonA, l.WalletB, l.WalletA
+		default:
+			continue
+		}
+		sug := by[other]
+		if sug == nil {
+			sug = &LinkSuggestion{PersonID: other}
+			by[other] = sug
+		}
+		n := "1 transaction"
+		if l.Txs != 1 {
+			n = fmt.Sprintf("%d transactions", l.Txs)
+		}
+		sug.Reasons = append(sug.Reasons, fmt.Sprintf("%s between wallets %s and %s", n, shortAddr(mine), shortAddr(theirs)))
+		sug.Score += 3
+	}
 	related, err := s.stringColumn(ctx, `SELECT other_id FROM relations WHERE person_id=? UNION SELECT person_id FROM relations WHERE other_id=?`, personID, personID)
 	if err != nil {
 		return nil, err
@@ -179,4 +206,12 @@ func (s *Store) MergePeople(ctx context.Context, keepID, otherID string) error {
 func (s *Store) FindItem(ctx context.Context, personID, kind, value string) (Item, error) {
 	return scanItem(s.db.QueryRowContext(ctx, `SELECT `+itemCols+` FROM items WHERE person_id=? AND kind=? AND lower(value)=lower(?)`,
 		personID, kind, strings.TrimSpace(value)))
+}
+
+// shortAddr abbreviates a wallet address for display: 0x1234…abcd.
+func shortAddr(a string) string {
+	if len(a) <= 14 {
+		return a
+	}
+	return a[:6] + "…" + a[len(a)-4:]
 }

@@ -363,6 +363,8 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/tempmail/messages/{id}", s.handleTempMailMessage)
 		r.Get("/permutations", s.handleToolPermutations)
 		r.Get("/crypto/{address}", s.handleToolCrypto)
+		r.Get("/crypto/{address}/flows", s.handleToolCryptoFlows)
+		r.Post("/crypto-owners", s.handleWalletOwners)
 		r.Get("/company", s.handleToolCompany)
 		r.Get("/leaks", s.handleToolLeaks)
 		r.Post("/image", s.handleToolImage)

@@ -86,7 +86,7 @@ func Crypto(ctx context.Context, hc *httpx.Client, addr string) (CryptoResult, e
 		TotalSent     json.Number `json:"total_sent"`
 		NTx           int         `json:"final_n_tx"`
 	}
-	_, err := hc.GetJSON(ctx, "https://api.blockcypher.com/v1/"+res.Chain+"/main/addrs/"+url.PathEscape(addr)+"/balance", nil, &bc)
+	_, err := hc.GetJSON(ctx, BlockCypherAPI+"/"+res.Chain+"/main/addrs/"+url.PathEscape(addr)+"/balance", nil, &bc)
 	if err != nil {
 		res.Error = err.Error()
 		return res, nil

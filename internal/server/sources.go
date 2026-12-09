@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/seekr-osint/seekr/internal/scan/email"
+	"github.com/seekr-osint/seekr/internal/scan/httpx"
 	"github.com/seekr-osint/seekr/internal/scan/imagex"
 	"github.com/seekr-osint/seekr/internal/scan/netintel"
 	"github.com/seekr-osint/seekr/internal/scan/tools"
@@ -106,6 +107,65 @@ func (s *Server) handleToolCrypto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// WalletLookup is the stored lookup of a crypto wallet identifier: its
+// balance and the counterparties of its recent transactions.
+type WalletLookup struct {
+	Wallet     tools.CryptoResult `json:"wallet"`
+	Flows      *tools.WalletFlows `json:"flows,omitempty"`
+	FlowsError string             `json:"flows_error,omitempty"`
+}
+
+func walletLookup(ctx context.Context, hc *httpx.Client, addr string) (WalletLookup, error) {
+	var out WalletLookup
+	res, err := tools.Crypto(ctx, hc, addr)
+	if err != nil {
+		return out, err
+	}
+	out.Wallet = res
+	if f, err := tools.FetchWalletFlows(ctx, hc, addr); err != nil {
+		out.FlowsError = httpx.Explain(err)
+	} else {
+		out.Flows = f
+	}
+	return out, nil
+}
+
+// handleToolCryptoFlows lists the counterparties of a wallet.
+func (s *Server) handleToolCryptoFlows(w http.ResponseWriter, r *http.Request) {
+	f, err := tools.FetchWalletFlows(r.Context(), s.HTTP, urlParam(r, "address"))
+	if err != nil {
+		writeError(w, http.StatusBadGateway, httpx.Explain(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, f)
+}
+
+// handleWalletOwners tells which of the given addresses are wallets of
+// people in seekr (that the caller may see).
+func (s *Server) handleWalletOwners(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Addresses []string `json:"addresses"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if len(body.Addresses) > 1000 {
+		body.Addresses = body.Addresses[:1000]
+	}
+	owners, err := s.Store.WalletOwners(r.Context(), body.Addresses)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	out := []store.WalletOwner{}
+	for _, o := range owners {
+		if s.canSeePerson(r, o.PersonID) {
+			out = append(out, o)
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) handleToolCompany(w http.ResponseWriter, r *http.Request) {

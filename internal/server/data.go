@@ -254,6 +254,13 @@ func (s *Server) handleItemLookup(w http.ResponseWriter, r *http.Request) {
 		result = s.enrichIP(ctx, cs.Net.LookupIP(ctx, it.Value))
 	case "domain", "website":
 		result = cs.Net.LookupDomain(ctx, it.Value, false)
+	case "crypto":
+		wl, err := walletLookup(ctx, cs.HTTP, it.Value)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		result = wl
 	default:
 		writeError(w, http.StatusBadRequest, "no lookup available for "+it.Kind+" items")
 		return

@@ -246,7 +246,7 @@ export interface DomainResult {
 
 export interface GraphData {
   nodes: { id: string; type: "person" | "sockpuppet" | "organization" | "identifier"; label: string; ref?: string; avatar_id?: string; kind?: string }[];
-  edges: { from: string; to: string; type: "relation" | "membership" | "identifier"; label: string }[];
+  edges: { from: string; to: string; type: "relation" | "membership" | "identifier" | "transaction"; label: string }[];
 }
 
 export interface MapData {

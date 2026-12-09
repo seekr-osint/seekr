@@ -34,7 +34,7 @@ type GraphNode struct {
 type GraphEdge struct {
 	From  string `json:"from"`
 	To    string `json:"to"`
-	Type  string `json:"type"` // relation, membership, identifier
+	Type  string `json:"type"` // relation, membership, identifier, transaction
 	Label string `json:"label"`
 }
 
@@ -86,6 +86,30 @@ func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		edges = append(edges, GraphEdge{From: "p:" + m.PersonID, To: "o:" + m.OrgID, Type: "membership", Label: m.Role})
+	}
+	txLinks, err := s.Store.TransactionLinks(ctx)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	txCount := map[[2]string]int{}
+	var txPairs [][2]string
+	for _, l := range txLinks {
+		if !visible(l.PersonA) || !visible(l.PersonB) {
+			continue
+		}
+		k := [2]string{l.PersonA, l.PersonB}
+		if _, ok := txCount[k]; !ok {
+			txPairs = append(txPairs, k)
+		}
+		txCount[k] += l.Txs
+	}
+	for _, k := range txPairs {
+		label := "1 transaction"
+		if n := txCount[k]; n != 1 {
+			label = strconv.Itoa(n) + " transactions"
+		}
+		edges = append(edges, GraphEdge{From: "p:" + k[0], To: "p:" + k[1], Type: "transaction", Label: label})
 	}
 	addIdentifier := func(kind, value string, personIDs []string) {
 		id := "i:" + kind + ":" + strings.ToLower(value)

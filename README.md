@@ -79,6 +79,11 @@ for you to review.
   Mattermost, ntfy, …) or by email.
 - **Possible links**: people sharing identifiers, usernames or near-identical pictures are
   suggested as relations, and duplicates can be **merged**.
+- **Transaction links**: looking up a crypto wallet identifier reads its recent
+  transactions (mempool.space, litecoinspace.org, Blockscout, BlockCypher; no API keys).
+  Counterparties that are wallets of other people are marked, suggested as possible links
+  and drawn as "transactions" edges in the graph. Exchange batches and CoinJoins with more
+  than 20 parties are skipped; an exchange's address can still appear as a counterparty.
 
 **Tools.** Each tool also works on its own, and its results can be saved to a person:
 
@@ -99,7 +104,7 @@ for you to review.
 | Breaches & leaks | Have I Been Pwned and Intelligence X (API keys) |
 | Image analysis | EXIF/GPS, similar images in the database, reverse image search |
 | Company search | Legal entities from GLEIF, and OpenCorporates with a token |
-| Crypto wallet | Balance and activity of a Bitcoin, Ethereum, Litecoin or Dogecoin address |
+| Crypto wallet | Balance of a Bitcoin, Ethereum (incl. ERC-20 tokens), Litecoin or Dogecoin address, and the addresses it transacted with |
 | Document metadata | Authors, last editors, comment authors, software and dates in PDF, Word, Excel, PowerPoint and OpenDocument files |
 | Code & paste search | An email, username, domain or phone number in public code (GitHub with a token, grep.app) and Pastebin dumps (psbdmp) |
 | Social connections | Followers, following and mutuals of a Mastodon, Bluesky or GitHub account, and which of them belong to people in seekr |
