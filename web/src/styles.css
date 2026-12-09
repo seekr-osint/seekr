@@ -279,11 +279,14 @@ table.table { width: 100%; border-collapse: collapse; }
 
 /* ---------- tabs ---------- */
 
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 20px; overflow-x: auto; }
+/* The baseline is an inset shadow so the active tab's underline can sit on it
+   without overflowing; the strip scrolls sideways without a visible bar. */
+.tabs { display: flex; gap: 2px; box-shadow: inset 0 -1px 0 var(--border); margin-bottom: 20px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs::-webkit-scrollbar, .desktop-launcher::-webkit-scrollbar { display: none; }
 .tab {
   display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px;
   font: inherit; font-weight: 500; color: var(--text-2); background: none; border: 0;
-  border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap;
+  border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap;
 }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--text); border-bottom-color: var(--accent); }
@@ -373,7 +376,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .leaflet-popup-content { font-size: var(--fs); }
 
 .desktop { position: relative; flex: 1; overflow: hidden; background: var(--bg); background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 20px 20px; }
-.desktop-launcher { display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface); overflow-x: auto; }
+.desktop-launcher { display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .desktop-launcher .btn { flex: none; }
 .window { position: absolute; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; min-width: 320px; min-height: 200px; }
 .window.focused { border-color: var(--accent); }
