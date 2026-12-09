@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/smtp"
 	"slices"
@@ -474,16 +475,23 @@ func (s *Server) sendMail(ctx context.Context, host, to string, a store.Alert) e
 	if user != "" {
 		auth = smtp.PlainAuth("", user, pass, host)
 	}
+	// Header values lose their line breaks; the subject is MIME-encoded.
+	// Body text gets uniform CRLF line endings, so no value can end the
+	// headers early or forge SMTP framing.
 	clean := func(v string) string { return strings.NewReplacer("\r", " ", "\n", " ").Replace(v) }
-	var body strings.Builder
-	fmt.Fprintf(&body, "From: %s\r\nTo: %s\r\nSubject: [seekr] %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n",
-		clean(from), clean(to), clean(a.Title))
-	if a.PersonName != "" {
-		fmt.Fprintf(&body, "Person: %s\r\n", a.PersonName)
+	lines := func(v string) string {
+		v = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(v)
+		return strings.ReplaceAll(v, "\n", "\r\n")
 	}
-	body.WriteString(strings.ReplaceAll(a.Detail, "\n", "\r\n"))
+	var body strings.Builder
+	fmt.Fprintf(&body, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n",
+		clean(from), clean(to), mime.QEncoding.Encode("utf-8", "[seekr] "+clean(a.Title)))
+	if a.PersonName != "" {
+		fmt.Fprintf(&body, "Person: %s\r\n", clean(a.PersonName))
+	}
+	body.WriteString(lines(a.Detail))
 	if a.URL != "" {
-		fmt.Fprintf(&body, "\r\n\r\n%s", a.URL)
+		fmt.Fprintf(&body, "\r\n\r\n%s", clean(a.URL))
 	}
 	body.WriteString("\r\n")
 	return smtp.SendMail(host+":"+port, auth, from, strings.Split(to, ","), []byte(body.String()))

@@ -76,7 +76,9 @@ type Status struct {
 	Error      string `json:"error,omitempty"`
 }
 
-func path(dir, id string) string { return filepath.Join(dir, id+".json") }
+// path is the file of a known list. The name comes from the built-in list
+// table, never from the caller, so it cannot leave dir.
+func path(dir string, l List) string { return filepath.Join(dir, l.ID+".json") }
 
 // Update downloads a list into dir after checking that it converts.
 func Update(ctx context.Context, hc *httpx.Client, dir, id string) error {
@@ -101,16 +103,20 @@ func Update(ctx context.Context, hc *httpx.Client, dir, id string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := path(dir, id) + ".tmp"
+	tmp := path(dir, l) + ".tmp"
 	if err := os.WriteFile(tmp, resp.Body, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path(dir, id))
+	return os.Rename(tmp, path(dir, l))
 }
 
 // Remove deletes a downloaded list.
 func Remove(dir, id string) error {
-	err := os.Remove(path(dir, id))
+	l, ok := Get(id)
+	if !ok {
+		return fmt.Errorf("unknown site list %q", id)
+	}
+	err := os.Remove(path(dir, l))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -125,13 +131,13 @@ func Load(dir string, base *accounts.Registry, opts Options) (*accounts.Registry
 	var st []Status
 	for _, l := range Lists {
 		s := Status{List: l, Enabled: opts.Enabled[l.ID]}
-		fi, err := os.Stat(path(dir, l.ID))
+		fi, err := os.Stat(path(dir, l))
 		if err == nil {
 			s.Downloaded = true
 			s.UpdatedAt = fi.ModTime().UTC().Format(time.RFC3339)
 		}
 		if s.Downloaded {
-			b, err := os.ReadFile(path(dir, l.ID))
+			b, err := os.ReadFile(path(dir, l))
 			var svcs []*accounts.Service
 			if err == nil {
 				svcs, err = l.convert(b, opts)

@@ -202,3 +202,21 @@ func TestBuiltinWinsAndDisabled(t *testing.T) {
 		t.Error("disabled list was used")
 	}
 }
+
+func TestRemoveRejectsUnknownIDs(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(filepath.Dir(dir), "victim.json")
+	if err := os.WriteFile(victim, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(victim)
+	if err := Remove(dir, "../victim"); err == nil {
+		t.Fatal("Remove accepted an unknown list id")
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatal("file outside the list directory was removed")
+	}
+	if err := Remove(dir, "sherlock"); err != nil {
+		t.Fatalf("removing a list that is not downloaded: %v", err)
+	}
+}

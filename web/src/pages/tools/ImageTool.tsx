@@ -41,7 +41,9 @@ export default function ImageTool() {
         value={value}
         onChange={setValue}
         onSubmit={(u) => {
-          setPreview(u);
+          // No preview for URLs: the browser would fetch the image directly,
+          // bypassing seekr's proxy and revealing your IP to the image host.
+          setPreview("");
           run.mutate({ url: u });
         }}
         placeholder="Image URL"
@@ -118,7 +120,7 @@ export default function ImageTool() {
                   ))}
                 </div>
                 <p className="small muted">
-                  {value && !preview.startsWith("blob:") ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."} Face
+                  {value && !preview ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."} Face
                   recognition engines are deliberately not included.
                 </p>
               </div>
