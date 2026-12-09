@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/seekr-osint/seekr/internal/scan/docmeta"
 	"github.com/seekr-osint/seekr/internal/scan/geo"
+	"github.com/seekr-osint/seekr/internal/scan/httpx"
 	"github.com/seekr-osint/seekr/internal/scan/imagex"
 	"github.com/seekr-osint/seekr/internal/scan/tools"
 	"github.com/seekr-osint/seekr/internal/store"
@@ -284,4 +288,96 @@ func (s *Server) mapExtras(ctx context.Context, r *http.Request, names map[strin
 		places = append(places, PlacePoint{ItemID: it.ID, PersonID: it.PersonID, PersonName: names[it.PersonID], Label: label, Latitude: lat, Longitude: lon})
 	}
 	return photos, places
+}
+
+// PageLookupResolver resolves host names for the page reader's address
+// check; replaceable in tests.
+var PageLookupResolver = net.DefaultResolver
+
+// AllowPrivatePages lets the page reader fetch local and private addresses
+// (tests only).
+var AllowPrivatePages = false
+
+// publicHost refuses hosts that resolve to loopback, private, link-local
+// or otherwise internal addresses. The page reader is driven by AI
+// clients that read untrusted pages, which must not be able to make seekr
+// fetch the user's router, NAS or cloud metadata endpoints.
+func publicHost(ctx context.Context, host string) error {
+	if AllowPrivatePages {
+		return nil
+	}
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	if h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".internal") || strings.HasSuffix(h, ".lan") {
+		return fmt.Errorf("%s is a local address", host)
+	}
+	var ips []net.IP
+	if ip := net.ParseIP(strings.Trim(h, "[]")); ip != nil {
+		ips = []net.IP{ip}
+	} else {
+		addrs, err := PageLookupResolver.LookupIPAddr(ctx, h)
+		if err != nil {
+			return fmt.Errorf("%s could not be resolved", host)
+		}
+		for _, a := range addrs {
+			ips = append(ips, a.IP)
+		}
+	}
+	for _, ip := range ips {
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() ||
+			ip.Equal(net.IPv4bcast) || (ip.To4() != nil && ip.To4()[0] == 100 && ip.To4()[1]&0xc0 == 64) { // 100.64.0.0/10 (CGNAT, Tailscale)
+			return fmt.Errorf("%s points to a local or private address", host)
+		}
+	}
+	return nil
+}
+
+// handleToolPage returns the readable text, metadata and links of a public
+// web page.
+func (s *Server) handleToolPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	raw := strings.TrimSpace(r.URL.Query().Get("url"))
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		writeError(w, http.StatusBadRequest, "url must be an http(s) URL")
+		return
+	}
+	if err := publicHost(ctx, u.Hostname()); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	maxChars := 20000
+	if v, err := strconv.Atoi(r.URL.Query().Get("max_chars")); err == nil {
+		maxChars = min(max(v, 1000), 60000)
+	}
+	personID := r.URL.Query().Get("person_id")
+	p, err := tools.ReadPage(ctx, publicOnly(s.clientsFor(ctx, personID).HTTP), u.String(), maxChars)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, httpx.Explain(err))
+		return
+	}
+	// Redirects are checked before they are followed; this is a second line.
+	if fu, err := url.Parse(p.FinalURL); err != nil || publicHost(ctx, fu.Hostname()) != nil {
+		writeError(w, http.StatusBadRequest, "the page redirected to a local or private address")
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// publicOnly returns a copy of hc that refuses redirects to local or
+// private addresses before following them.
+func publicOnly(hc *httpx.Client) *httpx.Client {
+	c := *hc
+	h := *hc.HTTP
+	next := h.CheckRedirect
+	h.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := publicHost(req.Context(), req.URL.Hostname()); err != nil {
+			return fmt.Errorf("redirect to %s refused: %w", req.URL.Hostname(), err)
+		}
+		if next != nil {
+			return next(req, via)
+		}
+		return nil
+	}
+	c.HTTP = &h
+	return &c
 }

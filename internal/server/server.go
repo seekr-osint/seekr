@@ -61,6 +61,8 @@ type Server struct {
 
 	proxyClients map[string]*clientSet
 	mcpLimiter   *rateLimiter
+	apiOnce      sync.Once
+	apiHandler   http.Handler
 	monitorMu    sync.Mutex
 	ext          *extRuns
 	tiles        tileCache
@@ -220,6 +222,7 @@ func (s *Server) routes(r chi.Router) {
 	r.Post("/mcp", s.handleMCPHTTP)
 	r.Get("/mcp", s.handleMCPGet)
 	r.Get("/mcp/info", s.handleMCPInfo)
+	r.Get("/mcp/prompts/{name}", s.handleMCPPrompt)
 
 	r.Get("/people", s.handleListPeople)
 	r.Post("/people", s.handleCreatePerson)
@@ -372,6 +375,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/code", s.handleToolCode)
 		r.Get("/social/{network}", s.handleToolSocial)
 		r.Get("/sun", s.handleToolSun)
+		r.Get("/page", s.handleToolPage)
 	})
 }
 

@@ -1,6 +1,6 @@
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Briefcase, Calendar, Camera, Download, FileText, Flag, MapPin, Plus, Trash, UserRound } from "lucide-react";
+import { Briefcase, Calendar, Camera, Download, FileText, Flag, MapPin, Plus, Sparkles, Trash, UserRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { api, enc, errorMessage } from "../../lib/api";
@@ -8,6 +8,7 @@ import type { Case, Evidence, Person, PersonDetail } from "../../lib/types";
 import { ageFrom, formatDate, relativeTime } from "../../lib/format";
 import { Alert, Avatar, Badge, Button, Card, Loading, Tabs, useConfirm, useToast } from "../../components/ui";
 import { CaptureDialog, EvidenceList } from "../../components/evidence";
+import { ResearchDialog } from "../../components/research";
 import { useCases } from "../Cases";
 import { OverviewTab } from "./OverviewTab";
 import { IdentifiersTab } from "./IdentifiersTab";
@@ -58,6 +59,7 @@ export default function PersonPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
+  const [research, setResearch] = useState(false);
 
   const del = useMutation({
     mutationFn: () => api.del(`/people/${enc(id)}`),
@@ -137,6 +139,9 @@ export default function PersonPage() {
           <PersonCases personId={id} />
         </div>
         <div className="page-actions">
+          <Button icon={<Sparkles />} onClick={() => setResearch(true)} title="Let an AI client search the web for more on this person">
+            Research with AI
+          </Button>
           <a className="btn" href={`/api/people/${enc(id)}/report.html`} target="_blank" rel="noreferrer" title="Open an HTML report to read or print">
             <FileText /> Report
           </a>
@@ -147,6 +152,7 @@ export default function PersonPage() {
         </div>
       </div>
 
+      {research && <ResearchDialog personId={id} onClose={() => setResearch(false)} />}
       <Tabs<TabId>
         active={tab}
         onChange={setTab}
