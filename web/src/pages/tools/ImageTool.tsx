@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
@@ -18,7 +18,7 @@ interface Result {
 
 export default function ImageTool() {
   const [value, setValue] = useState("");
-  const [preview, setPreview] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const run = useMutation({
     mutationFn: (body: FormData | { url: string }) => api.post<Result>("/tools/image", body),
@@ -26,7 +26,7 @@ export default function ImageTool() {
   const fromFile = (f: File) => {
     const fd = new FormData();
     fd.append("file", f);
-    setPreview(URL.createObjectURL(f));
+    setFile(f);
     run.mutate(fd);
   };
   const r = run.data;
@@ -43,7 +43,7 @@ export default function ImageTool() {
         onSubmit={(u) => {
           // No preview for URLs: the browser would fetch the image directly,
           // bypassing seekr's proxy and revealing your IP to the image host.
-          setPreview("");
+          setFile(null);
           run.mutate({ url: u });
         }}
         placeholder="Image URL"
@@ -71,7 +71,7 @@ export default function ImageTool() {
         <div className="grid-2">
           <Card title="Metadata">
             <div className="stack-sm">
-              {preview && <img src={preview} alt="" style={{ maxWidth: "100%", maxHeight: 260, objectFit: "contain", borderRadius: 6 }} referrerPolicy="no-referrer" />}
+              {file && <FilePreview file={file} />}
               <KV
                 rows={[
                   ["Size", r.meta.width ? `${r.meta.width} × ${r.meta.height}` : ""],
@@ -120,7 +120,7 @@ export default function ImageTool() {
                   ))}
                 </div>
                 <p className="small muted">
-                  {value && !preview ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."} Face
+                  {value && !file ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."} Face
                   recognition engines are deliberately not included.
                 </p>
               </div>
@@ -130,4 +130,35 @@ export default function ImageTool() {
       )}
     </ToolPage>
   );
+}
+
+/**
+ * Draws an uploaded image into a canvas. The file's bytes are decoded by the
+ * browser; no URL or markup derived from the file is put into the page.
+ */
+function FilePreview({ file }: { file: File }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let bmp: ImageBitmap | undefined;
+    let cancelled = false;
+    setFailed(false);
+    createImageBitmap(file)
+      .then((b) => {
+        bmp = b;
+        const c = ref.current;
+        if (cancelled || !c) return;
+        const scale = Math.min(1, 520 / b.width, 260 / b.height);
+        c.width = Math.max(1, Math.round(b.width * scale));
+        c.height = Math.max(1, Math.round(b.height * scale));
+        c.getContext("2d")?.drawImage(b, 0, 0, c.width, c.height);
+      })
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+      bmp?.close();
+    };
+  }, [file]);
+  if (failed) return null;
+  return <canvas ref={ref} style={{ maxWidth: "100%", borderRadius: 6, alignSelf: "start" }} aria-label={`Preview of ${file.name}`} />;
 }
