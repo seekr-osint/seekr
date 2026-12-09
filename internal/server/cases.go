@@ -379,8 +379,22 @@ func (s *Server) captureEvidence(ctx context.Context, req CaptureRequest) (store
 			proxy = s.Store.PersonProxy(ctx, req.PersonID)
 		}
 	}
+	// Captures requested by scripts and AI clients may not reach into the
+	// local network; a person in the web interface may capture anything.
+	if a.Via != "web" {
+		if err := publicHost(ctx, u.Hostname()); err != nil {
+			return store.Evidence{}, http.StatusBadRequest, err.Error()
+		}
+	}
+	if sess := s.sessionFor(ctx, u.Hostname()); sess != nil && s.browserPath() != "" {
+		return s.captureWithSession(ctx, req, proxy, sess)
+	}
 	cs := s.clientsForProxy(proxy)
-	resp, err := cs.HTTP.Get(ctx, req.URL, map[string]string{"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"})
+	hc := cs.HTTP
+	if a.Via != "web" {
+		hc = publicOnly(hc)
+	}
+	resp, err := hc.Get(ctx, req.URL, map[string]string{"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"})
 	if err != nil {
 		return store.Evidence{}, http.StatusBadGateway, "could not fetch the page: " + err.Error()
 	}
@@ -412,6 +426,52 @@ func (s *Server) captureEvidence(ctx context.Context, req CaptureRequest) (store
 		}
 	}
 	if err := s.Store.CreateEvidence(ctx, &e, resp.Body, shot); err != nil {
+		return store.Evidence{}, http.StatusInternalServerError, "could not store the capture"
+	}
+	return e, 0, ""
+}
+
+// captureWithSession captures a page of a site with a saved login in the
+// headless browser, so the evidence shows what the logged-in account sees.
+func (s *Server) captureWithSession(ctx context.Context, req CaptureRequest, proxy string, sess *SiteSession) (store.Evidence, int, string) {
+	a := actorFrom(ctx)
+	if err := s.sessionPace.wait(ctx, sess.Domain); err != nil {
+		return store.Evidence{}, http.StatusBadGateway, err.Error()
+	}
+	r, err := s.renderPage(ctx, req.URL, renderOptions{Proxy: proxy, Cookies: sess.Cookies, UserAgent: sess.UserAgent, Screenshot: req.Screenshot})
+	if err != nil {
+		s.noteSessionUse(ctx, sess.Domain, "error: "+err.Error())
+		return store.Evidence{}, http.StatusBadGateway, "could not load the page: " + err.Error()
+	}
+	note := strings.TrimSpace(req.Note + "\n(captured in a browser logged in to " + sessionName(sess) + ")")
+	status := "ok"
+	if loginWall(sess.Domain, r.FinalURL) {
+		status = "login required"
+		note += "\n(the site showed its login page: the saved login has probably expired)"
+	}
+	s.noteSessionUse(ctx, sess.Domain, status)
+	e := store.Evidence{
+		CaseID: req.CaseID, PersonID: req.PersonID, URL: req.URL, FinalURL: r.FinalURL,
+		Note: strings.TrimSpace(note), StatusCode: r.Status, Headers: map[string]string{"Content-Type": firstNonEmpty(r.MimeType, "text/html")},
+		CapturedBy: a.Name, CapturedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	if doc, err := goquery.NewDocumentFromReader(bytes.NewReader(r.HTML)); err == nil {
+		e.Title = strings.TrimSpace(doc.Find("title").First().Text())
+		if len(e.Title) > 300 {
+			e.Title = e.Title[:300]
+		}
+	}
+	sum := sha256.Sum256(r.HTML)
+	e.HTMLSHA256 = hex.EncodeToString(sum[:])
+	if req.Screenshot {
+		if len(r.Screenshot) == 0 {
+			e.Note = strings.TrimSpace(e.Note + "\n(screenshot failed)")
+		} else {
+			ss := sha256.Sum256(r.Screenshot)
+			e.ScreenshotSHA256 = hex.EncodeToString(ss[:])
+		}
+	}
+	if err := s.Store.CreateEvidence(ctx, &e, r.HTML, r.Screenshot); err != nil {
 		return store.Evidence{}, http.StatusInternalServerError, "could not store the capture"
 	}
 	return e, 0, ""

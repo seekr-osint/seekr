@@ -349,8 +349,11 @@ func (s *Server) handleToolPage(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.URL.Query().Get("max_chars")); err == nil {
 		maxChars = min(max(v, 1000), 60000)
 	}
-	personID := r.URL.Query().Get("person_id")
-	p, err := tools.ReadPage(ctx, publicOnly(s.clientsFor(ctx, personID).HTTP), u.String(), maxChars)
+	mode := r.URL.Query().Get("render")
+	if mode != "browser" && mode != "http" {
+		mode = "auto"
+	}
+	p, err := s.readPage(ctx, u.String(), r.URL.Query().Get("person_id"), maxChars, mode)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, httpx.Explain(err))
 		return

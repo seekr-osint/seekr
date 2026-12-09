@@ -36,8 +36,11 @@ export function ResearchDialog({ personId, onClose }: { personId: string; onClos
           with a token that can write, then pick the <code>research_person</code> prompt in the client or paste the text below.
         </p>
         <p className="muted small">
-          Sites that need JavaScript or a login (X, Instagram, Facebook, LinkedIn) show little to the AI; it relies on search results and public pages for those.
-          Every lookup is rate limited and written to the audit log.
+          X, Instagram, Facebook, LinkedIn and similar sites show little without a login. An admin can save a login for them under{" "}
+          <Link to="/settings?tab=access" onClick={onClose}>
+            Settings → Site logins
+          </Link>
+          ; the AI then reads those pages as that account, without ever seeing its cookies. Every lookup is rate limited and written to the audit log.
         </p>
         {q.isLoading && <Loading />}
         {q.error && <Alert tone="danger">{errorMessage(q.error)}</Alert>}

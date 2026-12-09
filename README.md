@@ -149,7 +149,7 @@ docker build --build-arg WITH_TOOLS=1 -t seekr .
 
 ### Build from source
 
-You need Go 1.24+ and Node.js 20+.
+You need Go 1.25+ and Node.js 20+.
 
 ```bash
 make build      # builds web/ and then bin/seekr with the frontend embedded
@@ -299,8 +299,39 @@ filters for social networks), reads the promising pages (`read_page`) and the de
 lookups, and adds what it can corroborate as suggestions with source URLs, plus a note on
 what it searched and ruled out. Pages that need JavaScript or a login (X, Instagram,
 Facebook, LinkedIn) return little; the client relies on search results and public pages for
-those. `read_page` refuses addresses on your own network (localhost, private and Tailscale
-ranges, `.local`/`.lan` names), also after redirects.
+those unless you save a login for them (see below). `read_page` refuses addresses on your own
+network (localhost, private and Tailscale ranges, `.local`/`.lan` names), also after redirects
+and for anything a page loads in the browser.
+
+### Site logins
+
+X, Instagram, Facebook, LinkedIn, TikTok, Threads, Reddit and VK show little without an
+account. Under Settings → Access & AI → **Site logins**, an admin can save the login cookies of
+an account for a site (any other domain works too). seekr then opens that site's pages in
+headless Chromium, logged in as the account, for *Read web page* / `read_page` and for page
+captures, waits for the scripts to load the posts and scrolls a little to load more.
+
+1. Log in to the site in a browser with a **separate research account** (a separate browser
+   profile keeps it apart from your own accounts).
+2. Copy the login cookies: in the developer tools (F12) → Application/Storage → Cookies, or
+   export them with an extension such as Cookie-Editor. seekr accepts a `Cookie` header
+   (`auth_token=…; ct0=…`), a JSON export or a `cookies.txt` file, keeps only the cookies of
+   that site and tells you when the login cookie is missing.
+3. Click **Test** to check that the site accepts the login.
+
+Things to know:
+
+- The cookies are stored in seekr's database, are never shown again and are only sent to
+  their own site. API tokens and AI clients can use a login but cannot see, add or change one.
+- Anyone who can run lookups in seekr reads pages as that account, and the site sees what the
+  account looks at. Sites may flag or block accounts used by automation; seekr waits 4 seconds
+  between logged-in requests to the same site.
+- When a session expires, results say that the site showed its login page and the login is
+  marked *login required*. Log in again and replace the cookies.
+- This needs a Chromium-based browser on the server. The Docker image includes Chromium
+  (build with `--build-arg WITH_BROWSER=0` to leave it out); elsewhere install Chromium or
+  set `capture.browser_path`. Without a browser, cookies are still sent with plain requests,
+  which helps for some sites but not for X or Instagram.
 
 **Local (stdio).** The client starts seekr itself. For Claude Code:
 

@@ -32,6 +32,12 @@ type Page struct {
 	Text      string     `json:"text"`
 	Truncated bool       `json:"truncated"`
 	Links     []PageLink `json:"links,omitempty"`
+	// Rendered is set when the page was loaded in a headless browser.
+	Rendered bool `json:"rendered,omitempty"`
+	// Session names the saved site login the page was read with.
+	Session string `json:"session,omitempty"`
+	// Warning explains a likely incomplete result, such as a login wall.
+	Warning string `json:"warning,omitempty"`
 }
 
 // PageLink is a link on a page.
@@ -53,20 +59,26 @@ func ReadPage(ctx context.Context, hc *httpx.Client, rawURL string, maxChars int
 	if err != nil {
 		return nil, err
 	}
-	p := &Page{URL: rawURL, FinalURL: resp.FinalURL, Status: resp.StatusCode}
+	return ParsePage(rawURL, resp.FinalURL, resp.StatusCode, resp.Header.Get("Content-Type"), resp.Body, maxChars)
+}
+
+// ParsePage extracts the readable text, metadata and links of a fetched or
+// browser-rendered page.
+func ParsePage(rawURL, finalURL string, status int, contentType string, body []byte, maxChars int) (*Page, error) {
+	p := &Page{URL: rawURL, FinalURL: finalURL, Status: status}
 	if p.FinalURL == "" {
 		p.FinalURL = rawURL
 	}
-	ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	ct, _, _ := mime.ParseMediaType(contentType)
 	p.ContentType = ct
 	switch {
 	case ct == "" || strings.Contains(ct, "html"):
-		readHTML(p, resp.Body, maxChars)
+		readHTML(p, body, maxChars)
 	case strings.Contains(ct, "json") || strings.HasPrefix(ct, "text/"):
-		text := string(resp.Body)
+		text := string(body)
 		if strings.Contains(ct, "json") {
 			var v any
-			if json.Unmarshal(resp.Body, &v) == nil {
+			if json.Unmarshal(body, &v) == nil {
 				if b, err := json.MarshalIndent(v, "", " "); err == nil {
 					text = string(b)
 				}

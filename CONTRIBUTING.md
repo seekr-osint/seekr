@@ -4,7 +4,7 @@ Please note we have a code of conduct, please follow it in all your interactions
 
 ## Development setup
 
-You need Go 1.24+ and Node.js 20+.
+You need Go 1.25+ and Node.js 20+.
 
 ```bash
 make dev                      # API server on 127.0.0.1:8569

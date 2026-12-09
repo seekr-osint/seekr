@@ -62,6 +62,7 @@ type Server struct {
 	proxyClients map[string]*clientSet
 	mcpLimiter   *rateLimiter
 	apiOnce      sync.Once
+	sessionPace  sessionPacer
 	apiHandler   http.Handler
 	monitorMu    sync.Mutex
 	ext          *extRuns
@@ -214,6 +215,10 @@ func (s *Server) routes(r chi.Router) {
 		r.Post("/services/lists/{id}/update", s.handleUpdateSiteList)
 		r.Delete("/services/lists/{id}", s.handleDeleteSiteList)
 		r.Get("/audit", s.handleAudit)
+		r.Get("/site-sessions", s.handleListSiteSessions)
+		r.Put("/site-sessions/{domain}", s.handlePutSiteSession)
+		r.Delete("/site-sessions/{domain}", s.handleDeleteSiteSession)
+		r.Post("/site-sessions/{domain}/test", s.handleTestSiteSession)
 	})
 	r.Post("/auth/password", s.handleChangePassword)
 	r.Get("/tokens", s.handleListTokens)

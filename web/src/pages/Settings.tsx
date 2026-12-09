@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { SiteLogins } from "../components/siteLogins";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, Trash, Upload } from "lucide-react";
 import { api, enc, errorMessage } from "../lib/api";
@@ -60,6 +61,7 @@ export default function Settings() {
             {i.auth_enabled && <Users info={i} />}
             <Tokens info={i} />
             <MCPSetup />
+            {admin && <SiteLogins />}
             {admin && <AuditLog />}
           </>
         )}

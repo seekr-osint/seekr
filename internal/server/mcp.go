@@ -599,10 +599,11 @@ func mcpTools() []mcpTool {
 				return m.get(ctx, "/tools/search?q="+url.QueryEscape(argStr(a, "query")))
 			}},
 		{name: "read_page", title: "Read web page", lookup: true,
-			description: "Fetch a public web page and return its title, meta tags (Open Graph, author, geo), JSON-LD, readable text and links. Use it on web_search results and profile URLs. Pages that need JavaScript or a login (X, Instagram, Facebook, LinkedIn) usually return little; try their public mirrors or search snippets instead. Addresses on the local network are refused.",
+			description: "Fetch a public web page and return its title, meta tags (Open Graph, author, geo), JSON-LD, readable text and links. Use it on web_search results and profile URLs. When the investigator saved a login for the site (X, Instagram, Facebook, LinkedIn …), the page is opened in a browser logged in as that account and the result names the session; logged-in requests are spaced out, so read only the pages you need. Pages that are built by scripts are rendered in a browser automatically. A warning in the result means the content is probably incomplete (for example a login wall). Addresses on the local network are refused.",
 			schema: obj([]string{"url"}, map[string]any{"url": str("http(s) URL"),
 				"person_id": str("Optional person the research is for (uses the case's proxy settings)"),
-				"max_chars": num("Maximum characters of text (default 20000)", 1000, 60000)}),
+				"max_chars": num("Maximum characters of text (default 20000)", 1000, 60000),
+				"render":    enumStr("auto (default): a browser for sites with a saved login and for script-built pages; browser; http (faster, no scripts)", "auto", "browser", "http")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				q := url.Values{"url": {argStr(a, "url")}}
 				if id := argStr(a, "person_id"); id != "" {
@@ -610,6 +611,9 @@ func mcpTools() []mcpTool {
 				}
 				if n := argInt(a, "max_chars", 0); n > 0 {
 					q.Set("max_chars", strconv.Itoa(n))
+				}
+				if r := argStr(a, "render"); r != "" {
+					q.Set("render", r)
 				}
 				return m.get(ctx, "/tools/page?"+q.Encode())
 			}},
@@ -945,7 +949,7 @@ var mcpPrompts = []mcpPrompt{
 				"1. Read the current report with get_person_report (and get_case for the purpose and legal basis of any case they are in; stay within it).\n" +
 				"2. List what is known and the gaps: missing accounts, employer, location, photos, contacts, unconfirmed suggestions.\n" +
 				"3. Search the web with web_search using precise queries: quoted full names with a known city, employer or username; quoted usernames and emails; site: filters for social sites (site:reddit.com, site:linkedin.com/in, site:github.com, site:x.com, site:instagram.com, site:facebook.com, site:t.me …). Use the dedicated lookups where they fit (scan_username, lookup_email, github_emails, telegram_channel, wayback_snapshots, crypto_transactions).\n" +
-				"4. Open promising results with read_page (pass person_id). Prefer profile pages, bios, posts, about pages and archived copies.\n" +
+				"4. Open promising results with read_page (pass person_id). Prefer profile pages, bios, posts, about pages and archived copies. Social profiles on sites with a saved login (the result names the session) show posts, followers and bio; if a result warns about a login wall, say so in your summary instead of guessing.\n" +
 				"5. Corroborate before attributing: the same username or name is not the same person. Require at least one independent link (shared email, photo, location plus employer, links between profiles, matching writing). Note conflicts.\n" +
 				"6. Record findings: add_identifier and propose_account for each solid lead with the source URL in the label or note and an honest confidence; capture_evidence for the key pages; add_relation only with clear support.\n" +
 				"7. Finish with add_note on the person: what you searched, what you found with sources, what you ruled out and why, and open questions for a human.\n\n" +

@@ -7,7 +7,7 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.24-alpine AS build
+FROM golang:1.25-alpine AS build
 ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -17,10 +17,17 @@ COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /seekr ./cmd/seekr
 
 FROM alpine:3.22
-# ExifTool is small and always included. Build with --build-arg WITH_TOOLS=1
-# to also install Sherlock, Maigret, holehe and GHunt (about 300 MB more).
+# ExifTool is small and always included. Chromium (about 250 MB) is needed for
+# page screenshots and for reading sites with a saved login (X, Instagram …);
+# build with --build-arg WITH_BROWSER=0 to leave it out. Build with
+# --build-arg WITH_TOOLS=1 to also install Sherlock, Maigret, holehe and GHunt
+# (about 300 MB more).
+ARG WITH_BROWSER=1
 ARG WITH_TOOLS=0
 RUN apk add --no-cache ca-certificates tzdata exiftool && adduser -D -u 1000 seekr
+RUN if [ "$WITH_BROWSER" = "1" ]; then \
+      apk add --no-cache chromium font-noto font-noto-emoji; \
+    fi
 RUN if [ "$WITH_TOOLS" = "1" ]; then \
       apk add --no-cache python3 pipx git && \
       PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install sherlock-project && \
