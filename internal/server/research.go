@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/scan/docmeta"
 	"github.com/seekr-osint/seekr/internal/scan/geo"
 	"github.com/seekr-osint/seekr/internal/scan/imagex"
@@ -108,7 +106,7 @@ var networkPatterns = map[string][]string{
 // the ones that belong to people in seekr.
 func (s *Server) handleToolSocial(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	network := chi.URLParam(r, "network")
+	network := urlParam(r, "network")
 	personID := r.URL.Query().Get("person_id")
 	g, err := tools.FetchSocialGraph(ctx, s.clientsFor(ctx, personID).HTTP, network, r.URL.Query().Get("handle"), s.githubToken(ctx))
 	if err != nil {

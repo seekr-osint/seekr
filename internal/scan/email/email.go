@@ -131,7 +131,7 @@ func (l *Lookup) Run(ctx context.Context, addr string) Result {
 			defer wg.Done()
 			if err := fn(); err != nil {
 				mu.Lock()
-				res.Errors[name] = err.Error()
+				res.Errors[name] = httpx.Explain(err)
 				mu.Unlock()
 			}
 		}()

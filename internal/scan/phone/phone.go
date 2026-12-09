@@ -4,6 +4,7 @@ package phone
 
 import (
 	"net/url"
+	"sort"
 	"strings"
 
 	"github.com/nyaruka/phonenumbers"
@@ -66,7 +67,7 @@ func Lookup(number, defaultRegion string) Result {
 		}
 	}
 	if err != nil {
-		res.Error = err.Error()
+		res.Error = explainParseError(err, region)
 		return res
 	}
 	if !phonenumbers.IsValidNumber(parsed) && !strings.HasPrefix(n, "+") {
@@ -133,4 +134,38 @@ func links(r Result) []Link {
 		l = append(l, Link{Name: "Ratsit", URL: "https://www.ratsit.se"})
 	}
 	return l
+}
+
+// Region is a country or territory with its calling code.
+type Region struct {
+	Code        string `json:"code"` // ISO 3166-1 alpha-2, e.g. "DE"
+	CallingCode int    `json:"calling_code"`
+}
+
+// Regions lists the regions numbers can be parsed for, by code.
+func Regions() []Region {
+	out := []Region{}
+	for code := range phonenumbers.GetSupportedRegions() {
+		out = append(out, Region{Code: code, CallingCode: phonenumbers.GetCountryCodeForRegion(code)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
+	return out
+}
+
+// explainParseError says what to change when a number cannot be parsed.
+func explainParseError(err error, region string) string {
+	switch err {
+	case phonenumbers.ErrInvalidCountryCode:
+		if region == "" {
+			return "No country code. Write the number with + and its country code (e.g. +49 30 1234567), or choose the country for local numbers."
+		}
+		return "Unknown country code. Write the number with + and its country code, e.g. +49 30 1234567."
+	case phonenumbers.ErrNotANumber:
+		return "This does not look like a phone number."
+	case phonenumbers.ErrTooShortNSN, phonenumbers.ErrTooShortAfterIDD:
+		return "The number is too short."
+	case phonenumbers.ErrNumTooLong:
+		return "The number is too long."
+	}
+	return err.Error()
 }

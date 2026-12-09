@@ -4,10 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/seekr-osint/seekr/internal/scan/tools"
@@ -154,5 +156,49 @@ func TestSiteListsEndpoints(t *testing.T) {
 	}
 	if e.server.services().Len() != before {
 		t.Error("removed list still used")
+	}
+}
+
+func TestURLParamsAreDecoded(t *testing.T) {
+	e := newEnv(t, nil)
+	// The browser encodes "@" and "+" with encodeURIComponent.
+	var res map[string]any
+	if code := e.do("GET", "/api/tools/phone/%2B4930123456?region=", nil, &res); code != 200 || res["valid"] != true {
+		t.Fatalf("encoded phone number not decoded: %v", res)
+	}
+}
+
+func TestTileProxy(t *testing.T) {
+	var ua string
+	hits := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		ua = r.Header.Get("User-Agent")
+		w.Write([]byte("\x89PNG tile " + r.URL.Path))
+	}))
+	defer ts.Close()
+	old := TileURL
+	TileURL = ts.URL + "/%d/%d/%d.png"
+	defer func() { TileURL = old }()
+	e := newEnv(t, nil)
+	for i := 0; i < 2; i++ {
+		resp, err := http.Get(e.srv.URL + "/api/tiles/3/4/5")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || string(b) != "\x89PNG tile /3/4/5.png" || resp.Header.Get("Content-Type") != "image/png" {
+			t.Fatalf("got %d %q", resp.StatusCode, b)
+		}
+	}
+	if hits != 1 {
+		t.Fatalf("tile fetched %d times, want 1 (cached)", hits)
+	}
+	if !strings.HasPrefix(ua, "seekr/") {
+		t.Fatalf("User-Agent %q does not identify seekr", ua)
+	}
+	if c := e.do("GET", "/api/tiles/3/8/0", nil, nil); c != 400 {
+		t.Fatalf("out-of-range tile: %d", c)
 	}
 }

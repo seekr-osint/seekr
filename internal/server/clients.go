@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/scan/accounts"
 	"github.com/seekr-osint/seekr/internal/scan/email"
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
@@ -115,4 +113,4 @@ func (s *Server) scannerFor(ctx context.Context, personID string) *accounts.Scan
 	return s.scannerWith(s.clientsFor(ctx, personID).HTTP)
 }
 
-func urlID(r *http.Request) string { return chi.URLParam(r, "id") }
+func urlID(r *http.Request) string { return urlParam(r, "id") }

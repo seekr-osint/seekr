@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/backup"
 	"github.com/seekr-osint/seekr/internal/report"
 	"github.com/seekr-osint/seekr/internal/store"
@@ -356,7 +354,7 @@ func (s *Server) writeReport(w http.ResponseWriter, r *http.Request, data report
 }
 
 func (s *Server) handlePersonReport(w http.ResponseWriter, r *http.Request) {
-	sec, err := s.personSection(r.Context(), r, chi.URLParam(r, "id"))
+	sec, err := s.personSection(r.Context(), r, urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -369,7 +367,7 @@ func (s *Server) handlePersonReport(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) caseReportData(r *http.Request) (report.HTMLData, error) {
 	ctx := r.Context()
-	c, err := s.Store.GetCase(ctx, chi.URLParam(r, "id"))
+	c, err := s.Store.GetCase(ctx, urlParam(r, "id"))
 	if err != nil {
 		return report.HTMLData{}, err
 	}
@@ -470,7 +468,7 @@ func safeName(s string) string {
 // Accounts are stored as "found" and identifiers as suggestions.
 func (s *Server) handleImportResults(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	personID := chi.URLParam(r, "id")
+	personID := urlParam(r, "id")
 	if _, err := s.Store.GetPerson(ctx, personID); err != nil {
 		s.writeStoreError(w, err)
 		return

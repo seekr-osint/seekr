@@ -90,17 +90,19 @@ func (t *TempMail) send(ctx context.Context, method, path, token string, body an
 
 // Create registers a new random mailbox and logs in.
 func (t *TempMail) Create(ctx context.Context) (Mailbox, error) {
-	var domains struct {
-		Members []struct {
-			Domain   string `json:"domain"`
-			IsActive bool   `json:"isActive"`
-		} `json:"hydra:member"`
+	var domains []struct {
+		Domain   string `json:"domain"`
+		IsActive bool   `json:"isActive"`
 	}
-	if err := t.send(ctx, "GET", "/domains", "", nil, &domains); err != nil {
+	var raw json.RawMessage
+	if err := t.send(ctx, "GET", "/domains", "", nil, &raw); err != nil {
+		return Mailbox{}, err
+	}
+	if err := members(raw, &domains); err != nil {
 		return Mailbox{}, err
 	}
 	domain := ""
-	for _, d := range domains.Members {
+	for _, d := range domains {
 		if d.IsActive {
 			domain = d.Domain
 			break
@@ -152,14 +154,16 @@ func (m mailTMMessage) summary() MailSummary {
 
 // Messages lists the inbox.
 func (t *TempMail) Messages(ctx context.Context, token string) ([]MailSummary, error) {
-	var r struct {
-		Members []mailTMMessage `json:"hydra:member"`
+	var raw json.RawMessage
+	if err := t.send(ctx, "GET", "/messages", token, nil, &raw); err != nil {
+		return nil, err
 	}
-	if err := t.send(ctx, "GET", "/messages", token, nil, &r); err != nil {
+	var list []mailTMMessage
+	if err := members(raw, &list); err != nil {
 		return nil, err
 	}
 	out := []MailSummary{}
-	for _, m := range r.Members {
+	for _, m := range list {
 		out = append(out, m.summary())
 	}
 	return out, nil
@@ -176,4 +180,28 @@ func (t *TempMail) Message(ctx context.Context, token, id string) (Mail, error) 
 		out.To = append(out.To, to.Address)
 	}
 	return out, nil
+}
+
+// members decodes a mail.tm collection. Depending on the Accept header and
+// API version it is a plain JSON array or a JSON-LD object with the items
+// in "hydra:member" (or "member").
+func members(raw json.RawMessage, out any) error {
+	if err := json.Unmarshal(raw, out); err == nil {
+		return nil
+	}
+	var wrapped struct {
+		Hydra  json.RawMessage `json:"hydra:member"`
+		Member json.RawMessage `json:"member"`
+	}
+	if err := json.Unmarshal(raw, &wrapped); err != nil {
+		return fmt.Errorf("unexpected mail.tm response")
+	}
+	list := wrapped.Hydra
+	if len(list) == 0 {
+		list = wrapped.Member
+	}
+	if len(list) == 0 {
+		return fmt.Errorf("unexpected mail.tm response")
+	}
+	return json.Unmarshal(list, out)
 }

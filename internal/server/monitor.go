@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/scan/accounts"
 	"github.com/seekr-osint/seekr/internal/store"
 )
@@ -82,7 +80,7 @@ func (s *Server) handleCreateMonitor(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateMonitor(w http.ResponseWriter, r *http.Request) {
-	m, err := s.Store.GetMonitor(r.Context(), chi.URLParam(r, "id"))
+	m, err := s.Store.GetMonitor(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -112,7 +110,7 @@ func (s *Server) handleUpdateMonitor(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteMonitor(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteMonitor(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeleteMonitor(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -120,7 +118,7 @@ func (s *Server) handleDeleteMonitor(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRunMonitor(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	alerts, err := s.runMonitor(r.Context(), id)
 	if err != nil && err != store.ErrNotFound {
 		// Run errors are stored on the monitor and returned with it.

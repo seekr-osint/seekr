@@ -106,7 +106,7 @@ export function EmailResultView({ r }: { r: EmailResult }) {
 }
 
 export function PhoneResultView({ r }: { r: PhoneResult }) {
-  if (r.error) return <Alert tone="danger">Could not parse number: {r.error}</Alert>;
+  if (r.error) return <Alert tone="danger">{r.error}</Alert>;
   return (
     <div className="stack">
       {!r.valid && <Alert tone="warning">This number is not valid for its country{r.possible ? " (but has a possible length)" : ""}.</Alert>}

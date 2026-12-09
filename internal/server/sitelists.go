@@ -3,8 +3,6 @@ package server
 import (
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/scan/sitelists"
 )
 
@@ -25,7 +23,7 @@ func (s *Server) handleSiteLists(w http.ResponseWriter, r *http.Request) {
 
 // handleUpdateSiteList downloads the newest version of a list and enables it.
 func (s *Server) handleUpdateSiteList(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	if _, ok := sitelists.Get(id); !ok {
 		writeError(w, http.StatusNotFound, "unknown site list")
 		return
@@ -48,7 +46,7 @@ func (s *Server) handleUpdateSiteList(w http.ResponseWriter, r *http.Request) {
 
 // handleDeleteSiteList removes a downloaded list and disables it.
 func (s *Server) handleDeleteSiteList(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	if _, ok := sitelists.Get(id); !ok || s.SiteListsDir == "" {
 		writeError(w, http.StatusNotFound, "unknown site list")
 		return

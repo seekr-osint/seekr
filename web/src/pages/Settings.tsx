@@ -10,6 +10,7 @@ import { Alert, Badge, Button, Card, ExtLink, Field, Loading, Segmented, Tabs, u
 import { AuditLog, Automation, Exports, HealthTable, Integrations, MCPSetup, Notifications, SiteLists, Tokens } from "./SettingsExtra";
 import { useInfo } from "../App";
 import { useServices } from "./person/AccountsTab";
+import { RegionSelect } from "../components/RegionSelect";
 
 type SectionId = "general" | "integrations" | "access" | "data" | "services";
 
@@ -174,9 +175,9 @@ function Lookups() {
             )}
           </div>
         </Field>
-        <Field label="Default phone region" hint="Two-letter country code used for numbers written without +country prefix, e.g. DE or US.">
+        <Field label="Default country for phone numbers" hint="Used for local numbers written without + and country code, e.g. 030 1234567. Numbers with +country code work regardless.">
           <div className="row">
-            <input className="input" style={{ width: 100 }} maxLength={2} value={region} onChange={(e) => setRegion(e.target.value.toUpperCase())} />
+            <RegionSelect value={region} onChange={setRegion} style={{ width: 260 }} />
             <Button disabled={region === q.data.phone_region} onClick={() => save.mutate({ phone_region: region })}>
               Save
             </Button>

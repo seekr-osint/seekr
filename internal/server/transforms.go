@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/scan/accounts"
 	"github.com/seekr-osint/seekr/internal/scan/email"
 	"github.com/seekr-osint/seekr/internal/scan/netintel"
@@ -353,7 +351,7 @@ func (s *Server) handleExpandPerson(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	if _, err := s.Store.GetPerson(r.Context(), id); err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -385,7 +383,7 @@ func (s *Server) handleListTransforms(w http.ResponseWriter, r *http.Request) {
 // Rejected suggestions are deleted.
 func (s *Server) handleReviewItems(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	personID := chi.URLParam(r, "id")
+	personID := urlParam(r, "id")
 	var body struct {
 		IDs    []string `json:"ids"`
 		Action string   `json:"action"` // confirm, reject
@@ -421,7 +419,7 @@ func (s *Server) handleReviewItems(w http.ResponseWriter, r *http.Request) {
 // --- link suggestions and merge ------------------------------------------------
 
 func (s *Server) handleSuggestions(w http.ResponseWriter, r *http.Request) {
-	sug, err := s.Store.SuggestLinks(r.Context(), chi.URLParam(r, "id"))
+	sug, err := s.Store.SuggestLinks(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -442,7 +440,7 @@ func (s *Server) handleMerge(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	keep := chi.URLParam(r, "id")
+	keep := urlParam(r, "id")
 	if body.OtherID == "" || body.OtherID == keep || !s.canSeePerson(r, body.OtherID) {
 		writeError(w, http.StatusBadRequest, "other_id must be another person")
 		return

@@ -537,6 +537,7 @@ export interface CodeSearchResult {
   hits: CodeHit[];
   totals: Record<string, number>;
   errors: Record<string, string>;
+  skipped: Record<string, string>;
 }
 
 export interface SocialAccount {

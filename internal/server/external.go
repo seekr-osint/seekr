@@ -18,8 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/scan/email"
 	"github.com/seekr-osint/seekr/internal/store"
 )
@@ -410,7 +408,7 @@ func (s *Server) handleListExternalTools(w http.ResponseWriter, r *http.Request)
 // {media_id} for file tools; or a multipart upload with "file".
 func (s *Server) handleRunExternal(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	t := extToolByID(chi.URLParam(r, "tool"))
+	t := extToolByID(urlParam(r, "tool"))
 	if t == nil {
 		writeError(w, http.StatusNotFound, "unknown tool")
 		return
@@ -635,7 +633,7 @@ func (s *Server) handleListExternalRuns(w http.ResponseWriter, r *http.Request) 
 // runForRequest finds a run the actor may see.
 func (s *Server) runForRequest(w http.ResponseWriter, r *http.Request) (*extRuns, *extRun) {
 	rs := s.extRunList()
-	run := rs.get(chi.URLParam(r, "id"))
+	run := rs.get(urlParam(r, "id"))
 	a := actorFrom(r.Context())
 	if run == nil || (!a.Admin && run.Actor != a.Name) {
 		writeError(w, http.StatusNotFound, "run not found")

@@ -10,7 +10,8 @@ export const dotIcon = L.divIcon({
   iconAnchor: [7, 7],
 });
 
-export const TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+// Tiles come through seekr (see the server's handleTile), not straight from OpenStreetMap.
+export const TILE_URL = "/api/tiles/{z}/{x}/{y}";
 export const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 function Recenter({ lat, lon }: { lat: number; lon: number }) {

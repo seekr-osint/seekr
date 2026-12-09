@@ -5,11 +5,14 @@ package httpx
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"time"
 )
 
@@ -159,4 +162,41 @@ type StatusError struct {
 
 func (e *StatusError) Error() string {
 	return fmt.Sprintf("%s returned HTTP %d", e.URL, e.Code)
+}
+
+// Explain turns a request error into a short message for people: what went
+// wrong and what it usually means, without the full request URL.
+func Explain(err error) string {
+	if err == nil {
+		return ""
+	}
+	var se *StatusError
+	if errors.As(err, &se) {
+		host := se.URL
+		if u, perr := url.Parse(se.URL); perr == nil && u.Host != "" {
+			host = u.Host
+		}
+		switch {
+		case se.Code == http.StatusTooManyRequests:
+			return fmt.Sprintf("%s is rate limiting requests (HTTP 429). Wait a few minutes and try again.", host)
+		case se.Code == http.StatusUnauthorized || se.Code == http.StatusForbidden:
+			return fmt.Sprintf("%s refused the request (HTTP %d). It may block automated requests or your IP address.", host, se.Code)
+		case se.Code >= 500:
+			return fmt.Sprintf("%s had a server error (HTTP %d). Try again later.", host, se.Code)
+		default:
+			return fmt.Sprintf("%s answered with HTTP %d.", host, se.Code)
+		}
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return fmt.Sprintf("%s could not be found. The service may be offline, or your DNS or network blocks it.", dnsErr.Name)
+	}
+	if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
+		return "The service did not answer in time."
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && opErr.Op == "dial" {
+		return "Could not connect to the service. It may be offline or blocked by your network."
+	}
+	return err.Error()
 }

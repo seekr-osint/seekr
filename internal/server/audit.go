@@ -60,7 +60,7 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 // personAccess hides people of members-only cases from non-members.
 func (s *Server) personAccess(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !actorFrom(r.Context()).Access.CanSeePerson(chi.URLParam(r, "id")) {
+		if !actorFrom(r.Context()).Access.CanSeePerson(urlParam(r, "id")) {
 			writeError(w, http.StatusNotFound, "not found")
 			return
 		}
@@ -72,7 +72,7 @@ func (s *Server) personAccess(next http.Handler) http.Handler {
 func (s *Server) caseAccess(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		acc := actorFrom(r.Context()).Access
-		id := chi.URLParam(r, "id")
+		id := urlParam(r, "id")
 		if !acc.CanSeeCase(id) {
 			writeError(w, http.StatusNotFound, "not found")
 			return

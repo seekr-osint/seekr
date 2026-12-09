@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/report"
 	"github.com/seekr-osint/seekr/internal/scan/accounts"
 	"github.com/seekr-osint/seekr/internal/scan/phone"
@@ -58,7 +56,7 @@ func (s *Server) handleCreatePerson(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetPerson(w http.ResponseWriter, r *http.Request) {
-	d, err := s.Store.GetPersonDetail(r.Context(), chi.URLParam(r, "id"))
+	d, err := s.Store.GetPersonDetail(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -82,7 +80,7 @@ func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &p) {
 		return
 	}
-	p.ID = chi.URLParam(r, "id")
+	p.ID = urlParam(r, "id")
 	if msg := validatePerson(&p); msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
 		return
@@ -103,7 +101,7 @@ func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeletePerson(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeletePerson(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeletePerson(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -111,7 +109,7 @@ func (s *Server) handleDeletePerson(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMarkdown(w http.ResponseWriter, r *http.Request) {
-	d, err := s.Store.GetPersonDetail(r.Context(), chi.URLParam(r, "id"))
+	d, err := s.Store.GetPersonDetail(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -186,7 +184,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	it.ID = ""
-	it.PersonID = chi.URLParam(r, "id")
+	it.PersonID = urlParam(r, "id")
 	if msg := s.normalizeItem(r.Context(), &it); msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
 		return
@@ -199,7 +197,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
-	existing, err := s.Store.GetItem(r.Context(), chi.URLParam(r, "id"))
+	existing, err := s.Store.GetItem(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -229,7 +227,7 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteItem(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeleteItem(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -240,7 +238,7 @@ func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 // result on the item.
 func (s *Server) handleItemLookup(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	it, err := s.Store.GetItem(ctx, chi.URLParam(r, "id"))
+	it, err := s.Store.GetItem(ctx, urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -293,7 +291,7 @@ func (s *Server) handleCreateAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.ID = ""
-	a.PersonID = chi.URLParam(r, "id")
+	a.PersonID = urlParam(r, "id")
 	a.Service, a.Username = strings.TrimSpace(a.Service), strings.TrimSpace(a.Username)
 	if a.Service == "" || a.Username == "" {
 		writeError(w, http.StatusBadRequest, "service and username are required")
@@ -328,7 +326,7 @@ func (s *Server) handleCreateAccount(w http.ResponseWriter, r *http.Request) {
 // status, so rejected accounts stay rejected on rescans.
 func (s *Server) handleScanPerson(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	personID := chi.URLParam(r, "id")
+	personID := urlParam(r, "id")
 	var body struct {
 		Username string   `json:"username"`
 		Services []string `json:"services"`
@@ -417,7 +415,7 @@ func (s *Server) selectServicesFrom(names, sources []string) []*accounts.Service
 }
 
 func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
-	existing, err := s.Store.GetAccount(r.Context(), chi.URLParam(r, "id"))
+	existing, err := s.Store.GetAccount(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -446,7 +444,7 @@ func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteAccount(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeleteAccount(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -455,7 +453,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRefreshAccount(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	a, err := s.Store.GetAccount(ctx, chi.URLParam(r, "id"))
+	a, err := s.Store.GetAccount(ctx, urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -481,7 +479,7 @@ func (s *Server) handleRefreshAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAccountHistory(w http.ResponseWriter, r *http.Request) {
-	h, err := s.Store.AccountHistory(r.Context(), chi.URLParam(r, "id"))
+	h, err := s.Store.AccountHistory(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -514,7 +512,7 @@ func (s *Server) fetchImage(ctx context.Context, u string) ([]byte, string, erro
 
 func (s *Server) handleSaveAccountAvatar(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	a, err := s.Store.GetAccount(ctx, chi.URLParam(r, "id"))
+	a, err := s.Store.GetAccount(ctx, urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -554,7 +552,7 @@ func (s *Server) handleCreateRelation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel.ID = ""
-	rel.PersonID = chi.URLParam(r, "id")
+	rel.PersonID = urlParam(r, "id")
 	rel.Type = strings.TrimSpace(rel.Type)
 	if rel.Type == "" || rel.OtherID == "" {
 		writeError(w, http.StatusBadRequest, "type and other_id are required")
@@ -572,7 +570,7 @@ func (s *Server) handleCreateRelation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateRelation(w http.ResponseWriter, r *http.Request) {
-	rel, err := s.Store.GetRelation(r.Context(), chi.URLParam(r, "id"))
+	rel, err := s.Store.GetRelation(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -597,7 +595,7 @@ func (s *Server) handleUpdateRelation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteRelation(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteRelation(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeleteRelation(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -633,7 +631,7 @@ func (s *Server) handleCreateOrg(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetOrg(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	o, err := s.Store.GetOrganization(r.Context(), id)
 	if err != nil {
 		s.writeStoreError(w, err)
@@ -652,7 +650,7 @@ func (s *Server) handleUpdateOrg(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &o) {
 		return
 	}
-	o.ID, o.Name = chi.URLParam(r, "id"), strings.TrimSpace(o.Name)
+	o.ID, o.Name = urlParam(r, "id"), strings.TrimSpace(o.Name)
 	if o.Name == "" {
 		writeError(w, http.StatusBadRequest, "name is required")
 		return
@@ -666,7 +664,7 @@ func (s *Server) handleUpdateOrg(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteOrg(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteOrganization(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeleteOrganization(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -699,7 +697,7 @@ func (s *Server) handleUpdateMembership(w http.ResponseWriter, r *http.Request) 
 	if !readJSON(w, r, &m) {
 		return
 	}
-	m.ID = chi.URLParam(r, "id")
+	m.ID = urlParam(r, "id")
 	if err := s.Store.UpdateMembership(r.Context(), &m); err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -708,7 +706,7 @@ func (s *Server) handleUpdateMembership(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleDeleteMembership(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteMembership(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeleteMembership(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -719,7 +717,7 @@ func (s *Server) handleDeleteMembership(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleUploadMedia(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	personID := chi.URLParam(r, "id")
+	personID := urlParam(r, "id")
 	if _, err := s.Store.GetPerson(ctx, personID); err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -779,7 +777,7 @@ func (s *Server) handleUploadMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetMedia(w http.ResponseWriter, r *http.Request) {
-	m, data, err := s.Store.GetMedia(r.Context(), chi.URLParam(r, "id"))
+	m, data, err := s.Store.GetMedia(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -801,7 +799,7 @@ func (s *Server) handleUpdateMedia(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	if err := s.Store.UpdateMediaCaption(r.Context(), chi.URLParam(r, "id"), body.Caption); err != nil {
+	if err := s.Store.UpdateMediaCaption(r.Context(), urlParam(r, "id"), body.Caption); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -809,7 +807,7 @@ func (s *Server) handleUpdateMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteMedia(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteMedia(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeleteMedia(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}

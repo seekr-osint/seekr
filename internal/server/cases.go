@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/go-chi/chi/v5"
 
 	"github.com/seekr-osint/seekr/internal/store"
 )
@@ -79,7 +78,7 @@ func (s *Server) handleCreateCase(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetCase(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	c, err := s.Store.GetCase(ctx, id)
 	if err != nil {
 		s.writeStoreError(w, err)
@@ -112,7 +111,7 @@ func retentionExpired(c store.Case) bool {
 
 func (s *Server) handleUpdateCase(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	existing, err := s.Store.GetCase(ctx, chi.URLParam(r, "id"))
+	existing, err := s.Store.GetCase(ctx, urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -145,7 +144,7 @@ func (s *Server) canManageCase(r *http.Request, c store.Case) bool {
 }
 
 func (s *Server) handleDeleteCase(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteCase(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeleteCase(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -156,7 +155,7 @@ func (s *Server) handleDeleteCase(w http.ResponseWriter, r *http.Request) {
 // this case: the "delete everything when the retention period ends" action.
 func (s *Server) handlePurgeCase(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	c, err := s.Store.GetCase(ctx, chi.URLParam(r, "id"))
+	c, err := s.Store.GetCase(ctx, urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -174,7 +173,7 @@ func (s *Server) handlePurgeCase(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAddCasePerson(w http.ResponseWriter, r *http.Request) {
-	pid := chi.URLParam(r, "pid")
+	pid := urlParam(r, "pid")
 	if !s.canSeePerson(r, pid) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
@@ -183,7 +182,7 @@ func (s *Server) handleAddCasePerson(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	if err := s.Store.AddCasePerson(r.Context(), chi.URLParam(r, "id"), pid); err != nil {
+	if err := s.Store.AddCasePerson(r.Context(), urlParam(r, "id"), pid); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -191,7 +190,7 @@ func (s *Server) handleAddCasePerson(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRemoveCasePerson(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.RemoveCasePerson(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "pid")); err != nil {
+	if err := s.Store.RemoveCasePerson(r.Context(), urlParam(r, "id"), urlParam(r, "pid")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -200,7 +199,7 @@ func (s *Server) handleRemoveCasePerson(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleSetCaseMembers(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	c, err := s.Store.GetCase(ctx, chi.URLParam(r, "id"))
+	c, err := s.Store.GetCase(ctx, urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -227,7 +226,7 @@ func (s *Server) handleSetCaseMembers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCaseTimeline(w http.ResponseWriter, r *http.Request) {
-	tl, err := s.Store.CaseTimeline(r.Context(), chi.URLParam(r, "id"))
+	tl, err := s.Store.CaseTimeline(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -246,7 +245,7 @@ func (s *Server) handleCreateCaseEvent(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &e) {
 		return
 	}
-	e.CaseID = chi.URLParam(r, "id")
+	e.CaseID = urlParam(r, "id")
 	e.Title = strings.TrimSpace(e.Title)
 	if e.Title == "" || strings.TrimSpace(e.Date) == "" {
 		writeError(w, http.StatusBadRequest, "date and title are required")
@@ -264,7 +263,7 @@ func (s *Server) handleCreateCaseEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteCaseEvent(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteCaseEvent(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "eid")); err != nil {
+	if err := s.Store.DeleteCaseEvent(r.Context(), urlParam(r, "id"), urlParam(r, "eid")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -272,7 +271,7 @@ func (s *Server) handleDeleteCaseEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePersonCases(w http.ResponseWriter, r *http.Request) {
-	cases, err := s.Store.PersonCases(r.Context(), chi.URLParam(r, "id"))
+	cases, err := s.Store.PersonCases(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -290,7 +289,7 @@ func (s *Server) handlePersonCases(w http.ResponseWriter, r *http.Request) {
 // --- evidence -----------------------------------------------------------------
 
 func (s *Server) handlePersonEvidence(w http.ResponseWriter, r *http.Request) {
-	ev, err := s.Store.ListEvidence(r.Context(), "", chi.URLParam(r, "id"))
+	ev, err := s.Store.ListEvidence(r.Context(), "", urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -309,7 +308,7 @@ func (s *Server) handlePersonEvidence(w http.ResponseWriter, r *http.Request) {
 // changes by case viewers.
 func (s *Server) evidenceAccess(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		e, err := s.Store.GetEvidence(r.Context(), chi.URLParam(r, "id"))
+		e, err := s.Store.GetEvidence(r.Context(), urlParam(r, "id"))
 		if err != nil {
 			s.writeStoreError(w, err)
 			return
@@ -419,7 +418,7 @@ func (s *Server) captureEvidence(ctx context.Context, req CaptureRequest) (store
 }
 
 func (s *Server) handleGetEvidence(w http.ResponseWriter, r *http.Request) {
-	e, err := s.Store.GetEvidence(r.Context(), chi.URLParam(r, "id"))
+	e, err := s.Store.GetEvidence(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -430,7 +429,7 @@ func (s *Server) handleGetEvidence(w http.ResponseWriter, r *http.Request) {
 // handleEvidenceHTML serves the captured HTML as an inert download: it is
 // sandboxed and never rendered with seekr's origin.
 func (s *Server) handleEvidenceHTML(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	b, err := s.Store.EvidenceContent(r.Context(), id, false)
 	if err != nil {
 		s.writeStoreError(w, err)
@@ -447,7 +446,7 @@ func (s *Server) handleEvidenceHTML(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleEvidenceScreenshot(w http.ResponseWriter, r *http.Request) {
-	b, err := s.Store.EvidenceContent(r.Context(), chi.URLParam(r, "id"), true)
+	b, err := s.Store.EvidenceContent(r.Context(), urlParam(r, "id"), true)
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -465,7 +464,7 @@ func (s *Server) handleUpdateEvidence(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	if err := s.Store.UpdateEvidenceNote(r.Context(), chi.URLParam(r, "id"), body.Note); err != nil {
+	if err := s.Store.UpdateEvidenceNote(r.Context(), urlParam(r, "id"), body.Note); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -473,7 +472,7 @@ func (s *Server) handleUpdateEvidence(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteEvidence(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteEvidence(r.Context(), chi.URLParam(r, "id")); err != nil {
+	if err := s.Store.DeleteEvidence(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}

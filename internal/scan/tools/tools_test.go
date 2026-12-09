@@ -151,7 +151,7 @@ func TestIdentity(t *testing.T) {
 func TestTempMail(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/domains", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"hydra:member":[{"domain":"old.tm","isActive":false},{"domain":"mail.test","isActive":true}]}`)
+		fmt.Fprint(w, `[{"domain":"old.tm","isActive":false},{"domain":"mail.test","isActive":true}]`)
 	})
 	mux.HandleFunc("/accounts", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(201); fmt.Fprint(w, `{}`) })
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"token":"tok"}`) })

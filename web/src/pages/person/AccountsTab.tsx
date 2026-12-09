@@ -81,7 +81,22 @@ export function AccountsTab({ person }: { person: PersonDetail }) {
         {failed.length > 0 && (
           <div style={{ marginTop: 12 }}>
             <Alert tone="warning">
-              {failed.length} service{failed.length === 1 ? "" : "s"} could not be checked: {failed.map((f) => f.service).join(", ")}.
+              <div className="stack-sm" style={{ gap: 4 }}>
+                <span>
+                  {failed.length} service{failed.length === 1 ? "" : "s"} could not be checked, so they say nothing about whether an account exists:
+                </span>
+                <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+                  {failed.map((f) => (
+                    <li key={f.service}>
+                      <strong>{f.service}</strong>: {f.error || "unknown error"}
+                    </li>
+                  ))}
+                </ul>
+                <span className="small muted">
+                  "Blocked" and "rate limited" usually mean the site refuses automated requests from your IP address (common for Reddit and sites behind Cloudflare).
+                  Try again later, or set a proxy under Settings or on the case. Settings → Services shows which services fail repeatedly.
+                </span>
+              </div>
             </Alert>
           </div>
         )}

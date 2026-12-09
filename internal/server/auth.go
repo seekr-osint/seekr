@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/seekr-osint/seekr/internal/store"
@@ -307,7 +306,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	if cu := currentUser(r.Context()); cu != nil && cu.ID == id {
 		writeError(w, http.StatusBadRequest, "you cannot delete your own account")
 		return
@@ -375,7 +374,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetUserRole(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	var body struct {
 		Role string `json:"role"`
 	}
@@ -445,7 +444,7 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 	a := actorFrom(r.Context())
-	t, err := s.Store.GetAPIToken(r.Context(), chi.URLParam(r, "id"))
+	t, err := s.Store.GetAPIToken(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return

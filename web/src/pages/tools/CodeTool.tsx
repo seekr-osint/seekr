@@ -21,9 +21,13 @@ export default function CodeTool() {
           <div className="stack">
             <div className="row wrap">
               {Object.keys(SOURCES).map((s) =>
-                r.errors[s] ? (
+                r.skipped?.[s] ? (
+                  <Badge key={s} title={r.skipped[s]}>
+                    {SOURCES[s]}: skipped
+                  </Badge>
+                ) : r.errors[s] ? (
                   <Badge key={s} tone="warning" title={r.errors[s]}>
-                    {SOURCES[s]}: error
+                    {SOURCES[s]}: failed
                   </Badge>
                 ) : (
                   <Badge key={s} tone={r.totals[s] ? "accent" : undefined}>
@@ -32,13 +36,22 @@ export default function CodeTool() {
                 ),
               )}
             </div>
-            {Object.entries(r.errors).map(([s, e]) => (
-              <Alert key={s} tone="warning">
-                {SOURCES[s] ?? s}: {e}
+            {Object.entries(r.skipped ?? {}).map(([s, e]) => (
+              <Alert key={s}>
+                {SOURCES[s] ?? s} skipped: {e}
               </Alert>
             ))}
-            {r.hits.length === 0 ? (
-              <Empty title="Nothing found">No public file or paste mentions “{r.query}”.</Empty>
+            {Object.entries(r.errors).map(([s, e]) => (
+              <Alert key={s} tone="warning">
+                {SOURCES[s] ?? s} failed: {e}
+              </Alert>
+            ))}
+            {r.hits.length === 0 && Object.keys(r.totals).length === 0 ? (
+              <Empty title="No source could be searched">Fix the problems above or try again later.</Empty>
+            ) : r.hits.length === 0 ? (
+              <Empty title="Nothing found">
+                No public file or paste mentions “{r.query}” in the sources that answered ({Object.keys(r.totals).map((s) => SOURCES[s] ?? s).join(", ")}).
+              </Empty>
             ) : (
               r.hits.map((h, i) => (
                 <Card

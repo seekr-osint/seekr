@@ -7,8 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/scan/email"
 	"github.com/seekr-osint/seekr/internal/scan/imagex"
 	"github.com/seekr-osint/seekr/internal/scan/netintel"
@@ -102,7 +100,7 @@ func (s *Server) handleToolPermutations(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleToolCrypto(w http.ResponseWriter, r *http.Request) {
-	res, err := tools.Crypto(r.Context(), s.HTTP, chi.URLParam(r, "address"))
+	res, err := tools.Crypto(r.Context(), s.HTTP, urlParam(r, "address"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -213,7 +211,7 @@ func (s *Server) analyzeMedia(ctx context.Context, id string, data []byte) (imag
 }
 
 func (s *Server) handleAnalyzeMedia(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	_, data, err := s.Store.GetMedia(r.Context(), id)
 	if err != nil {
 		s.writeStoreError(w, err)
@@ -224,7 +222,7 @@ func (s *Server) handleAnalyzeMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSimilarMedia(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := urlParam(r, "id")
 	m, data, err := s.Store.GetMedia(r.Context(), id)
 	if err != nil {
 		s.writeStoreError(w, err)

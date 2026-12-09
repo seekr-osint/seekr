@@ -30,6 +30,8 @@ type CodeSearchResult struct {
 	Hits   []CodeHit         `json:"hits"`
 	Totals map[string]int    `json:"totals"`
 	Errors map[string]string `json:"errors"`
+	// Skipped sources were not searched, with the reason (e.g. no token).
+	Skipped map[string]string `json:"skipped"`
 }
 
 // Endpoints, replaceable in tests.
@@ -43,7 +45,7 @@ var (
 // public code on GitHub (needs a token) and grep.app, and in Pastebin
 // dumps indexed by psbdmp.
 func CodeSearch(ctx context.Context, hc *httpx.Client, term, githubToken string) CodeSearchResult {
-	res := CodeSearchResult{Query: term, Hits: []CodeHit{}, Totals: map[string]int{}, Errors: map[string]string{}}
+	res := CodeSearchResult{Query: term, Hits: []CodeHit{}, Totals: map[string]int{}, Errors: map[string]string{}, Skipped: map[string]string{}}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	run := func(name string, f func() ([]CodeHit, int, error)) {
@@ -54,7 +56,7 @@ func CodeSearch(ctx context.Context, hc *httpx.Client, term, githubToken string)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				res.Errors[name] = err.Error()
+				res.Errors[name] = httpx.Explain(err)
 				return
 			}
 			res.Totals[name] = total
@@ -64,7 +66,7 @@ func CodeSearch(ctx context.Context, hc *httpx.Client, term, githubToken string)
 	if githubToken != "" {
 		run("github", func() ([]CodeHit, int, error) { return githubCode(ctx, hc, term, githubToken) })
 	} else {
-		res.Errors["github"] = "GitHub code search needs a GitHub token (Settings → General)"
+		res.Skipped["github"] = "GitHub code search needs a GitHub token (Settings → General)."
 	}
 	run("grep.app", func() ([]CodeHit, int, error) { return grepApp(ctx, hc, term) })
 	run("psbdmp", func() ([]CodeHit, int, error) { return psbdmp(ctx, hc, term) })
@@ -157,7 +159,7 @@ func psbdmp(ctx context.Context, hc *httpx.Client, term string) ([]CodeHit, int,
 		return nil, 0, err
 	}
 	if resp.StatusCode != 200 {
-		return nil, 0, fmt.Errorf("psbdmp returned HTTP %d", resp.StatusCode)
+		return nil, 0, &httpx.StatusError{Code: resp.StatusCode, URL: PsbdmpAPI}
 	}
 	var list []struct {
 		ID   string `json:"id"`

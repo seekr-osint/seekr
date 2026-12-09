@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -26,6 +27,7 @@ import (
 	"github.com/seekr-osint/seekr/internal/scan/email"
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
 	"github.com/seekr-osint/seekr/internal/scan/netintel"
+	"github.com/seekr-osint/seekr/internal/scan/phone"
 	"github.com/seekr-osint/seekr/internal/scan/sitelists"
 	"github.com/seekr-osint/seekr/internal/scan/tools"
 	"github.com/seekr-osint/seekr/internal/store"
@@ -61,6 +63,7 @@ type Server struct {
 	mcpLimiter   *rateLimiter
 	monitorMu    sync.Mutex
 	ext          *extRuns
+	tiles        tileCache
 }
 
 // New builds a server from config.
@@ -320,6 +323,7 @@ func (s *Server) routes(r chi.Router) {
 	})
 
 	r.Get("/graph", s.handleGraph)
+	r.Get("/tiles/{z}/{x}/{y}", s.handleTile)
 	r.Get("/map", s.handleMap)
 	r.Get("/export", s.handleExport)
 	r.Get("/export/csv", s.handleExportCSV)
@@ -344,6 +348,7 @@ func (s *Server) routes(r chi.Router) {
 	r.Route("/tools", func(r chi.Router) {
 		r.Get("/username/{username}", s.handleToolUsername)
 		r.Get("/email/{email}", s.handleToolEmail)
+		r.Get("/phone-regions", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, phone.Regions()) })
 		r.Get("/phone/{number}", s.handleToolPhone)
 		r.Get("/ip/{ip}", s.handleToolIP)
 		r.Get("/domain/{domain}", s.handleToolDomain)
@@ -516,4 +521,15 @@ func (s *Server) frontendHandler() http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Write(index)
 	})
+}
+
+// urlParam returns a decoded route parameter. chi matches on the escaped
+// path when the request has one, so "a%40b.com" would otherwise arrive
+// still encoded.
+func urlParam(r *http.Request, key string) string {
+	v := chi.URLParam(r, key)
+	if u, err := url.PathUnescape(v); err == nil {
+		return u
+	}
+	return v
 }

@@ -5,14 +5,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/seekr-osint/seekr/internal/scan/phone"
 	"github.com/seekr-osint/seekr/internal/scan/tools"
 )
 
 func (s *Server) handleToolUsername(w http.ResponseWriter, r *http.Request) {
-	u := strings.TrimPrefix(strings.TrimSpace(chi.URLParam(r, "username")), "@")
+	u := strings.TrimPrefix(strings.TrimSpace(urlParam(r, "username")), "@")
 	if u == "" {
 		writeError(w, http.StatusBadRequest, "username is required")
 		return
@@ -28,7 +26,7 @@ func (s *Server) handleToolUsername(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleToolEmail(w http.ResponseWriter, r *http.Request) {
-	res := s.emailLookup(r.Context()).Run(r.Context(), chi.URLParam(r, "email"))
+	res := s.emailLookup(r.Context()).Run(r.Context(), urlParam(r, "email"))
 	if !res.Valid {
 		writeError(w, http.StatusBadRequest, "invalid email address")
 		return
@@ -41,11 +39,11 @@ func (s *Server) handleToolPhone(w http.ResponseWriter, r *http.Request) {
 	if region == "" {
 		region = s.Store.GetSetting(r.Context(), "phone_region", "")
 	}
-	writeJSON(w, http.StatusOK, phone.Lookup(chi.URLParam(r, "number"), region))
+	writeJSON(w, http.StatusOK, phone.Lookup(urlParam(r, "number"), region))
 }
 
 func (s *Server) handleToolIP(w http.ResponseWriter, r *http.Request) {
-	res := s.Net.LookupIP(r.Context(), chi.URLParam(r, "ip"))
+	res := s.Net.LookupIP(r.Context(), urlParam(r, "ip"))
 	if !res.Valid {
 		writeError(w, http.StatusBadRequest, "invalid IP address")
 		return
@@ -54,7 +52,7 @@ func (s *Server) handleToolIP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleToolDomain(w http.ResponseWriter, r *http.Request) {
-	res := s.Net.LookupDomain(r.Context(), chi.URLParam(r, "domain"), r.URL.Query().Get("subdomains") != "0")
+	res := s.Net.LookupDomain(r.Context(), urlParam(r, "domain"), r.URL.Query().Get("subdomains") != "0")
 	if !res.Valid {
 		writeError(w, http.StatusBadRequest, "invalid domain")
 		return
@@ -63,7 +61,7 @@ func (s *Server) handleToolDomain(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleToolWhois(w http.ResponseWriter, r *http.Request) {
-	raw, err := s.Net.Whois(r.Context(), chi.URLParam(r, "query"))
+	raw, err := s.Net.Whois(r.Context(), urlParam(r, "query"))
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -73,7 +71,7 @@ func (s *Server) handleToolWhois(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleToolGitHubEmails(w http.ResponseWriter, r *http.Request) {
 	g := &tools.GitHub{HTTP: s.HTTP, Token: s.githubToken(r.Context())}
-	res, err := g.Emails(r.Context(), chi.URLParam(r, "username"))
+	res, err := g.Emails(r.Context(), urlParam(r, "username"))
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -97,7 +95,7 @@ func (s *Server) handleToolSearch(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleToolTelegram(w http.ResponseWriter, r *http.Request) {
 	before, _ := strconv.Atoi(r.URL.Query().Get("before"))
-	res, err := s.Telegram.Channel(r.Context(), chi.URLParam(r, "channel"), before)
+	res, err := s.Telegram.Channel(r.Context(), urlParam(r, "channel"), before)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -145,7 +143,7 @@ func (s *Server) handleTempMailList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTempMailMessage(w http.ResponseWriter, r *http.Request) {
-	m, err := s.TempMail.Message(r.Context(), mailToken(r), chi.URLParam(r, "id"))
+	m, err := s.TempMail.Message(r.Context(), mailToken(r), urlParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return

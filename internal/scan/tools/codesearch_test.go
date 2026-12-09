@@ -51,7 +51,7 @@ func TestCodeSearch(t *testing.T) {
 	}
 
 	res = CodeSearch(context.Background(), hc, "jane@example.com", "")
-	if res.Errors["github"] == "" || len(res.Hits) != 2 {
+	if res.Skipped["github"] == "" || res.Errors["github"] != "" || len(res.Hits) != 2 {
 		t.Errorf("without token: %+v", res)
 	}
 }
