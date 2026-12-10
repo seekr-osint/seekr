@@ -215,6 +215,15 @@ export function ItemDialog({ personId, item, onClose }: { personId: string; item
   const toast = useToast();
   const meta = KIND_META[it.kind ?? "other"] ?? KIND_META.other;
   const set = <K extends keyof Item>(k: K, v: Item[K]) => setIt((x) => ({ ...x, [k]: v }));
+  const confirm = useConfirm();
+  const del = useMutation({
+    mutationFn: () => api.del(`/items/${enc(item.id!)}`),
+    onSuccess: () => {
+      refresh();
+      onClose();
+    },
+    onError: (e) => toast(errorMessage(e), true),
+  });
   const isCareer = CAREER_KINDS.has(it.kind ?? "");
   const cf = careerFields({ data: it.data ?? {} });
   // Older career entries hold free text only; keep the value field for them.
@@ -238,6 +247,21 @@ export function ItemDialog({ personId, item, onClose }: { personId: string; item
       onClose={onClose}
       footer={
         <>
+          {!isNew && (
+            <>
+              <Button
+                variant="danger"
+                icon={<Trash />}
+                loading={del.isPending}
+                onClick={async () => {
+                  if (await confirm({ title: `Delete this ${meta.label.toLowerCase()}?`, confirm: "Delete", danger: true })) del.mutate();
+                }}
+              >
+                Delete
+              </Button>
+              <span className="spacer" />
+            </>
+          )}
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={!valid} loading={save.isPending} onClick={() => save.mutate()}>
             {isNew ? "Add" : "Save"}
