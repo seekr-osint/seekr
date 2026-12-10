@@ -95,7 +95,7 @@ for you to review.
 | IP lookup | Geolocation, network owner via RDAP, reverse DNS |
 | Domain & WHOIS | DNS records, RDAP registration, subdomains from certificate transparency, raw WHOIS |
 | GitHub emails | Author addresses from a user's public commits |
-| Search & dorks | Query builder for search operators; run the query here or open it in Google, Bing, DDG, Yandex or Brave |
+| Search & dorks | Query builder for search operators; run the query here (DuckDuckGo with automatic fallback to Google, Bing, Brave and Mojeek when one is blocked) or open it in Google, Bing, DDG, Yandex, Brave or Mojeek |
 | Telegram channels | Public channel info and message history, no account needed |
 | Wayback Machine | Archived snapshots of a URL |
 | Temp mail | Disposable inbox (mail.tm) |

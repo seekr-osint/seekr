@@ -7,6 +7,7 @@ interface Hit {
   title: string;
   url: string;
   snippet: string;
+  engine?: string;
 }
 
 interface Dork {
@@ -44,6 +45,7 @@ const ENGINES = [
   { name: "DuckDuckGo", url: (q: string) => `https://duckduckgo.com/?q=${enc(q)}` },
   { name: "Yandex", url: (q: string) => `https://yandex.com/search/?text=${enc(q)}` },
   { name: "Brave", url: (q: string) => `https://search.brave.com/search?q=${enc(q)}` },
+  { name: "Mojeek", url: (q: string) => `https://www.mojeek.com/search?q=${enc(q)}` },
 ];
 
 const PRESETS: { label: string; apply: (d: Dork) => Dork }[] = [
@@ -63,7 +65,7 @@ export default function SearchTool() {
   const set = (k: keyof Dork) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
 
   return (
-    <ToolPage title="Search & dorks" description="Build a query with search operators, then open it in a search engine or run it here through DuckDuckGo.">
+    <ToolPage title="Search & dorks" description="Build a query with search operators, then open it in a search engine or run it here (DuckDuckGo, falling back to Google, Bing, Brave and Mojeek if an engine is blocked).">
       <div className="card card-body stack">
         <Field label="Search terms">
           <input className="input" value={base} onChange={(e) => setBase(e.target.value)} placeholder="Words to look for" autoFocus />
@@ -130,10 +132,11 @@ export default function SearchTool() {
         {(hits) =>
           hits.length === 0 ? (
             <div className="card">
-              <Empty title="No results">DuckDuckGo supports fewer operators than Google; try opening the query in Google.</Empty>
+              <Empty title="No results">No engine found anything. Some engines support fewer operators than Google; try opening the query in Google.</Empty>
             </div>
           ) : (
             <div className="card">
+              {hits[0]?.engine && <div className="list-item faint small">Results from {hits[0].engine}</div>}
               {hits.map((h) => (
                 <div key={h.url} className="list-item" style={{ alignItems: "flex-start" }}>
                   <div className="grow stack-sm" style={{ gap: 2 }}>

@@ -653,7 +653,7 @@ func mcpTools() []mcpTool {
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.get(ctx, "/tools/github/"+pe(argStr(a, "username"))+"/emails")
 			}},
-		{name: "web_search", title: "Web search", lookup: true, description: "Search the web (DuckDuckGo). Supports operators like site: and quotes.",
+		{name: "web_search", title: "Web search", lookup: true, description: "Search the web: DuckDuckGo first, falling back to Google, Bing, Brave and Mojeek when an engine is blocked or finds nothing (each result names its engine). Supports operators like site: and quotes.",
 			schema: obj([]string{"query"}, map[string]any{"query": str("Search query")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.get(ctx, "/tools/search?q="+url.QueryEscape(argStr(a, "query")))
