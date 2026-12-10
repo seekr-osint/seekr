@@ -180,6 +180,8 @@ seekr sitelists [update [id...]]   # show or download the Sherlock, Maigret and 
 seekr export [file]           # whole database as JSON (stdout by default)
 seekr import <file>           # seekr export or an old seekr database export
 seekr user add <name>         # create a login user
+seekr user passwd <name>      # set a new password (forgotten password)
+seekr user list               # list login users
 seekr token create <name> [--read-only] [--user name]   # API token for scripts and MCP
 seekr mcp [--read-only] [--token t]                     # MCP server over stdio
 seekr backup <file>           # encrypted backup (asks for a passphrase, or SEEKR_PASSPHRASE)

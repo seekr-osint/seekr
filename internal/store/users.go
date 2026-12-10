@@ -62,6 +62,12 @@ func (s *Store) UpdateUserPassword(ctx context.Context, id, hash string) error {
 	return affected(s.db.ExecContext(ctx, `UPDATE users SET password_hash=? WHERE id=?`, hash, id))
 }
 
+// DeleteUserSessions logs a user out everywhere.
+func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=?`, userID)
+	return err
+}
+
 // DeleteUser removes a user and their sessions.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	return affected(s.db.ExecContext(ctx, `DELETE FROM users WHERE id=?`, id))

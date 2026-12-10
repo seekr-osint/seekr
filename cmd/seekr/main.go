@@ -47,6 +47,8 @@ Usage:
   seekr export [file]          export the database as JSON (stdout by default)
   seekr import <file>          import a seekr export or a legacy seekr database export
   seekr user add <name>        create a login user (for [auth] enabled = true)
+  seekr user passwd <name>     set a new password (forgotten password)
+  seekr user list              list login users
   seekr token create <name>    create an API token (for scripts and MCP over HTTP)
   seekr mcp [flags]            run the MCP server for AI clients over stdio
   seekr sitelists [update [id]] download Sherlock, Maigret and WhatsMyName site lists
@@ -358,9 +360,18 @@ func importCmd(args []string) error {
 	return nil
 }
 
+const userUsage = `usage:
+  seekr user list            list users
+  seekr user add <name>      create an admin (asks for the password)
+  seekr user passwd <name>   set a new password, e.g. a forgotten one (logs the user out everywhere)`
+
 func userCmd(args []string) error {
-	if len(args) != 2 || args[0] != "add" {
-		return errors.New("usage: seekr user add <name>")
+	want := 2 // add and passwd take a name
+	if len(args) > 0 && args[0] == "list" {
+		want = 1
+	}
+	if len(args) != want {
+		return errors.New(userUsage)
 	}
 	cfg, err := loadConfig()
 	if err != nil {
@@ -371,24 +382,64 @@ func userCmd(args []string) error {
 		return err
 	}
 	defer st.Close()
-	pw, err := readPassword()
-	if err != nil {
-		return err
+	ctx := context.Background()
+	newHash := func() (string, error) {
+		pw, err := readPassword()
+		if err != nil {
+			return "", err
+		}
+		if len(pw) < 8 || len(pw) > 72 {
+			return "", errors.New("password must be 8-72 characters")
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+		return string(hash), err
 	}
-	if len(pw) < 8 || len(pw) > 72 {
-		return errors.New("password must be 8-72 characters")
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
-	u := store.User{Username: args[1], PasswordHash: string(hash)}
-	if err := st.CreateUser(context.Background(), &u); err != nil {
-		return err
-	}
-	fmt.Printf("created user %s\n", u.Username)
-	if !cfg.Auth.Enabled {
-		fmt.Println("note: authentication is disabled; set [auth] enabled = true in the config file to require logins")
+	switch args[0] {
+	case "list":
+		users, err := st.ListUsers(ctx)
+		if err != nil {
+			return err
+		}
+		if len(users) == 0 {
+			fmt.Println("no users yet: create one with seekr user add <name>")
+		}
+		for _, u := range users {
+			fmt.Printf("%s\t%s\n", u.Username, u.Role)
+		}
+	case "add":
+		hash, err := newHash()
+		if err != nil {
+			return err
+		}
+		u := store.User{Username: args[1], PasswordHash: hash}
+		if err := st.CreateUser(ctx, &u); err != nil {
+			return err
+		}
+		fmt.Printf("created user %s\n", u.Username)
+		if !cfg.Auth.Enabled {
+			fmt.Println("note: authentication is disabled; set [auth] enabled = true in the config file to require logins")
+		}
+	case "passwd":
+		u, err := st.GetUserByName(ctx, args[1])
+		if errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("no user %q (seekr user list shows the users)", args[1])
+		}
+		if err != nil {
+			return err
+		}
+		hash, err := newHash()
+		if err != nil {
+			return err
+		}
+		if err := st.UpdateUserPassword(ctx, u.ID, hash); err != nil {
+			return err
+		}
+		if err := st.DeleteUserSessions(ctx, u.ID); err != nil {
+			return err
+		}
+		fmt.Printf("new password set for %s\n", u.Username)
+	default:
+		return errors.New(userUsage)
 	}
 	return nil
 }
