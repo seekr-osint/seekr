@@ -4,7 +4,7 @@ import { Check, Pencil, Sparkles, X } from "lucide-react";
 import type { Person, PersonDetail, ProfileSuggestion } from "../../lib/types";
 import { api, enc, errorMessage } from "../../lib/api";
 import { CIVIL_STATUS, GENDERS, KIND_META } from "../../lib/kinds";
-import { ageFrom, formatDate } from "../../lib/format";
+import { formatBirthday } from "../../lib/format";
 import { Badge, Button, Card, Empty, ExtLink, Field, Segmented, TagInput, useToast } from "../../components/ui";
 import { useTags } from "../People";
 import { useRefreshPerson, useSavePerson } from "./PersonPage";
@@ -123,12 +123,12 @@ function ProfileSuggestions({ personId, list }: { personId: string; list: Profil
           <div className="grow">
             <div className="row wrap" style={{ gap: 6 }}>
               <span className="muted">{FIELD_LABELS[g.field] ?? g.field}:</span>
-              <strong className="break">{g.value}</strong>
+              <strong className="break">{g.field === "birthday" ? formatBirthday(g.value) : g.value}</strong>
               {g.confidence > 0 && <Badge tone={g.confidence < 50 ? "warning" : undefined} title="Confidence">{g.confidence}%</Badge>}
             </div>
             {g.current && g.field !== "aliases" && (
               <div className="small muted">
-                Replaces <span className="break">{g.current}</span>
+                Replaces <span className="break">{g.field === "birthday" ? formatBirthday(g.current) : g.current}</span>
               </div>
             )}
             {g.reason && <div className="small break item-reason">{g.reason}</div>}
@@ -147,11 +147,10 @@ function ProfileSuggestions({ personId, list }: { personId: string; list: Profil
 }
 
 function ProfileView({ p }: { p: Person }) {
-  const age = ageFrom(p.birthday);
   const rows: [string, string][] = [
     ["Name", p.name],
     ["Aliases", p.aliases.join(", ")],
-    ["Birthday", p.birthday ? `${formatDate(p.birthday)}${age !== null ? ` (age ${age})` : ""}` : ""],
+    ["Birthday", formatBirthday(p.birthday)],
     ["Gender", p.gender],
     ["Nationality", p.nationality],
     ["Ethnicity", p.ethnicity],
@@ -215,7 +214,7 @@ function ProfileForm({ person, onDone }: { person: PersonDetail; onDone: () => v
           <TagInput value={p.aliases} onChange={(v) => set("aliases", v)} placeholder="Other names, nicknames" />
         </Field>
         <Field label="Birthday" hint="Leave the day or month out if unknown: 1990 or 1990-05.">
-          <input className="input" value={p.birthday} placeholder="YYYY-MM-DD" onChange={(e) => set("birthday", e.target.value)} />
+          <input className="input" value={p.birthday} placeholder="YYYY-MM-DD, YYYY or 1988/1991" onChange={(e) => set("birthday", e.target.value)} />
         </Field>
         <Field label="Gender">
           <select className="select" value={p.gender} onChange={(e) => set("gender", e.target.value)}>

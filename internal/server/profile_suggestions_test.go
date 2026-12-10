@@ -3,6 +3,7 @@ package server
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/seekr-osint/seekr/internal/store"
 )
@@ -90,5 +91,24 @@ func TestProfileSuggestions(t *testing.T) {
 	e.do("GET", "/api/people/"+p.ID+"/profile-suggestions?status=rejected", nil, &all)
 	if len(all) != 2 {
 		t.Fatalf("rejected: %+v", all)
+	}
+}
+
+func TestNormalizeBirthday(t *testing.T) {
+	for in, want := range map[string]string{
+		"1990": "1990", "1990-05": "1990-05", "1990-05-14": "1990-05-14",
+		"1988/1991": "1988/1991", "1988 - 1991": "1988/1991", "1988–1991": "1988/1991", "1988 to 1991": "1988/1991",
+		"1988..1991": "1988/1991", "1988-1991": "1988/1991", "1990-03/1990-06": "1990-03/1990-06", "1990/1990": "1990",
+		// the end year may be this year: born earlier in it is possible
+		"1990/" + time.Now().Format("2006"): "1990/" + time.Now().Format("2006"),
+	} {
+		if got, msg := normalizeBirthday(in); got != want {
+			t.Errorf("%q: got %q (%s), want %q", in, got, msg, want)
+		}
+	}
+	for _, in := range []string{"1991/1988", "1990-05-14/1990-05-13", "1850", "2999", "1990/1991/1992", "May 1990", "1990-13"} {
+		if got, msg := normalizeBirthday(in); msg == "" {
+			t.Errorf("%q accepted as %q", in, got)
+		}
 	}
 }

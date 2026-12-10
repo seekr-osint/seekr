@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { api, enc, errorMessage } from "../../lib/api";
 import type { Case, Evidence, Person, PersonDetail } from "../../lib/types";
-import { ageFrom, formatDate, relativeTime } from "../../lib/format";
+import { formatBirthday, relativeTime } from "../../lib/format";
 import { Alert, Avatar, Badge, Button, Card, Loading, Tabs, useConfirm, useToast } from "../../components/ui";
 import { CaptureDialog, EvidenceList } from "../../components/evidence";
 import { ResearchDialog } from "../../components/research";
@@ -84,7 +84,6 @@ export default function PersonPage() {
       </div>
     );
   const p = person.data!;
-  const age = ageFrom(p.birthday);
   const location = p.items.find((i) => i.kind === "address" && !i.end_date)?.value;
 
   const onDelete = async () => {
@@ -110,8 +109,7 @@ export default function PersonPage() {
           <div className="profile-facts">
             {p.birthday && (
               <span>
-                <Calendar /> {formatDate(p.birthday)}
-                {age !== null && ` (${age})`}
+                <Calendar /> {formatBirthday(p.birthday)}
               </span>
             )}
             {p.gender && (

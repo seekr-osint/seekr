@@ -760,7 +760,7 @@ func mcpTools() []mcpTool {
 			description: "Suggest a value for a person's profile field: birthday, gender, nationality, ethnicity, civil status, religion, or an alias (another name they go by). It waits for the investigator to accept or reject it, and is only written to the person when accepted. Check get_person first (its profile_suggestions lists pending ones). Ethnicity and religion are sensitive: suggest them only when the person states them publicly themselves.",
 			schema: obj([]string{"person_id", "field", "value", "reason"}, map[string]any{
 				"person_id": str("Person ID"), "field": enumStr("Profile field", store.ProfileFields...),
-				"value":      str("The value. Birthday: YYYY-MM-DD, or YYYY-MM or YYYY when only that is known. Gender: Female, Male or Other. Civil status: Single, In a relationship, Married, Divorced, Separated or Widowed. Nationality: the country name or demonym, e.g. German."),
+				"value":      str("The value. Birthday: YYYY-MM-DD, or YYYY-MM or YYYY when only that is known, or a range start/end when you can only narrow it down (e.g. 1988/1991 from a graduation year, 1990-03/1990-06). Do not replace a more exact recorded birthday with a range unless the evidence contradicts it. Gender: Female, Male or Other. Civil status: Single, In a relationship, Married, Divorced, Separated or Widowed. Nationality: the country name or demonym, e.g. German."),
 				"reason":     str("Where you found it and why it is this person, with the source URL"),
 				"confidence": num("Your confidence in percent (max 90)", 1, 90)}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {

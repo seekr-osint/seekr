@@ -28,14 +28,51 @@ export function relativeTime(v?: string | null): string {
   return formatDate(v);
 }
 
-export function ageFrom(birthday: string): number | null {
-  const d = parse(birthday);
-  if (!d || !/^\d{4}-\d{2}-\d{2}/.test(birthday)) return null;
+const monthFmt = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", timeZone: "UTC" });
+const dayFmt = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+
+/** The first and last day a partial date (YYYY, YYYY-MM, YYYY-MM-DD) covers. */
+function dateBounds(v: string): [Date, Date] | null {
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(v.trim());
+  if (!m) return null;
+  const y = +m[1];
+  if (!m[2]) return [new Date(Date.UTC(y, 0, 1)), new Date(Date.UTC(y, 11, 31))];
+  const mo = +m[2] - 1;
+  if (!m[3]) return [new Date(Date.UTC(y, mo, 1)), new Date(Date.UTC(y, mo + 1, 0))];
+  const d = new Date(Date.UTC(y, mo, +m[3]));
+  return [d, d];
+}
+
+function formatPartial(v: string): string {
+  const b = dateBounds(v);
+  if (!b) return v;
+  const len = v.trim().length;
+  return len === 4 ? v.trim() : len === 7 ? monthFmt.format(b[0]) : dayFmt.format(b[0]);
+}
+
+function ageOn(birth: Date, now: Date): number {
+  let age = now.getUTCFullYear() - birth.getUTCFullYear();
+  const m = now.getUTCMonth() - birth.getUTCMonth();
+  if (m < 0 || (m === 0 && now.getUTCDate() < birth.getUTCDate())) age--;
+  return age;
+}
+
+/**
+ * Formats a birthday that may be partial ("1990", "1990-05") or a range
+ * ("1988/1991"), with the possible age: "1988 – 1991 (age 34–38)".
+ */
+export function formatBirthday(v: string): string {
+  if (!v) return "";
+  const parts = v.split("/");
+  const bounds = parts.map(dateBounds);
+  if (parts.length > 2 || bounds.some((b) => !b)) return v;
+  const text = parts.map(formatPartial).join(" – ");
   const now = new Date();
-  let age = now.getFullYear() - d.getFullYear();
-  const m = now.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
-  return age >= 0 && age < 150 ? age : null;
+  const oldest = ageOn(bounds[0]![0], now);
+  const youngest = ageOn(bounds[bounds.length - 1]![1], now);
+  if (oldest < 0 || oldest >= 150) return text;
+  const age = youngest === oldest ? `${oldest}` : `${Math.max(youngest, 0)}–${oldest}`;
+  return `${text} (age ${age})`;
 }
 
 /** Formats account field values; unix timestamps become dates. */

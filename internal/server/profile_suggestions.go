@@ -11,7 +11,67 @@ import (
 	"github.com/seekr-osint/seekr/internal/store"
 )
 
-var partialDate = regexp.MustCompile(`^\d{4}(-\d{2}(-\d{2})?)?$`)
+var (
+	partialDate = regexp.MustCompile(`^\d{4}(-\d{2}(-\d{2})?)?$`)
+	yearRange   = regexp.MustCompile(`^\d{4}-\d{4}$`)
+	// Separators people and AI clients write between two dates of a range.
+	rangeSep = regexp.MustCompile(`\s*(?:/|\.\.|–|—|\s-\s|\s+to\s+|\s+and\s+)\s*`)
+)
+
+const birthdayFormat = "birthday must be YYYY-MM-DD, or YYYY-MM or YYYY when only that is known, or a range such as 1988/1991"
+
+// birthdayBounds returns the first and last day a partial date covers.
+func birthdayBounds(v string) (time.Time, time.Time, bool) {
+	if !partialDate.MatchString(v) {
+		return time.Time{}, time.Time{}, false
+	}
+	layout := map[int]string{4: "2006", 7: "2006-01", 10: "2006-01-02"}[len(v)]
+	t, err := time.Parse(layout, v)
+	if err != nil {
+		return t, t, false
+	}
+	switch len(v) {
+	case 4:
+		return t, t.AddDate(1, 0, -1), true
+	case 7:
+		return t, t.AddDate(0, 1, -1), true
+	}
+	return t, t, true
+}
+
+// normalizeBirthday checks a birthday, a single (partial) date or a range
+// of two, and writes a range as "start/end".
+func normalizeBirthday(v string) (string, string) {
+	v = strings.TrimSpace(v)
+	if yearRange.MatchString(v) { // 1988-1991: a month has two digits, so this is a range
+		v = v[:4] + "/" + v[5:]
+	}
+	parts := rangeSep.Split(v, -1)
+	if len(parts) > 2 {
+		return "", birthdayFormat
+	}
+	var first, last time.Time
+	for i, p := range parts {
+		lo, hi, ok := birthdayBounds(p)
+		if !ok {
+			return "", birthdayFormat
+		}
+		if i == 0 {
+			first = lo
+		}
+		last = hi
+	}
+	if first.Year() < 1900 || first.After(time.Now()) {
+		return "", "birthday is not a valid past date"
+	}
+	if last.Before(first) {
+		return "", "the range must start before it ends"
+	}
+	if len(parts) == 2 && parts[0] != parts[1] {
+		return parts[0] + "/" + parts[1], ""
+	}
+	return parts[0], ""
+}
 
 // Canonical values the person form offers; suggestions are mapped onto
 // them so they match the form's choices.
@@ -32,14 +92,11 @@ func normalizeProfileValue(field, value string) (string, string) {
 	}
 	switch field {
 	case "birthday":
-		if !partialDate.MatchString(value) {
-			return "", "birthday must be YYYY-MM-DD, or YYYY-MM or YYYY when only that is known"
+		v, msg := normalizeBirthday(value)
+		if msg != "" {
+			return "", msg
 		}
-		layout := map[int]string{4: "2006", 7: "2006-01", 10: "2006-01-02"}[len(value)]
-		t, err := time.Parse(layout, value)
-		if err != nil || t.After(time.Now()) || t.Year() < 1900 {
-			return "", "birthday is not a valid past date"
-		}
+		value = v
 	case "gender":
 		v, ok := genderValues[strings.ToLower(value)]
 		if !ok {
