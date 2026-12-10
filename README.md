@@ -140,12 +140,18 @@ With Docker:
 docker run -p 127.0.0.1:8569:8569 -v seekr-data:/data -v seekr-config:/config ghcr.io/seekr-osint/seekr
 ```
 
-The image includes ExifTool. To also get Sherlock, Maigret, holehe and GHunt for the
-[external tools](#external-tools) (about 300 MB more), build it yourself:
+The image includes ExifTool and Chromium. For every [external tool](#external-tools)
+as well (Sherlock, Maigret, holehe, GHunt, theHarvester, SpiderFoot, PhoneInfoga,
+subfinder, Amass), use the `-full` image, which is about 1 GB bigger:
 
 ```bash
-docker build --build-arg WITH_TOOLS=1 -t seekr .
+docker run -p 127.0.0.1:8569:8569 -v seekr-data:/data -v seekr-config:/config ghcr.io/seekr-osint/seekr:latest-full
 ```
+
+Every tag has a `-full` twin (`latest-full`, `v1.2.3-full`, `<branch>-full`). To build it
+yourself, run `docker build --build-arg WITH_TOOLS=1 -t seekr .`. GHunt also needs a
+Google login: open a shell in the container and run `ghunt login` (redo it after the
+container is recreated). Tools → External tools shows which tools were found.
 
 ### Build from source
 
@@ -269,7 +275,8 @@ seekr and turns their output into accounts and identifiers you can save to a per
 | [SpiderFoot](https://github.com/smicallef/spiderfoot) | email, username, domain, IP, phone | see its README (passive modules only) |
 
 seekr looks for the programs in `PATH`, `~/.local/bin` (pipx), `~/go/bin` and the
-directories in `SEEKR_TOOL_PATH`. Notes:
+directories in `SEEKR_TOOL_PATH`. The `-full` Docker image ([above](#install)) has all
+of them. Notes:
 
 - Programs are started directly, without a shell, with fixed arguments. Inputs are
   validated per type and may not start with `-`, so they cannot inject options.

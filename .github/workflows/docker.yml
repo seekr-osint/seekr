@@ -12,6 +12,19 @@ env:
 jobs:
   image:
     runs-on: ubuntu-latest
+    # Two images: the standard one, and "-full" with every external tool
+    # (Sherlock, Maigret, holehe, GHunt, theHarvester, SpiderFoot,
+    # PhoneInfoga, subfinder, Amass).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: standard
+            with_tools: "0"
+            suffix: ""
+          - variant: full
+            with_tools: "1"
+            suffix: "-full"
     permissions:
       contents: read
       packages: write
@@ -28,11 +41,17 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: |
+            suffix=${{ matrix.suffix }},onlatest=true
       - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: VERSION=${{ github.ref_name }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            WITH_TOOLS=${{ matrix.with_tools }}
+          cache-from: type=gha,scope=${{ matrix.variant }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
