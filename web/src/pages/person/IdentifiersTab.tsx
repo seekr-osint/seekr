@@ -10,6 +10,7 @@ import { Badge, Button, CopyButton, Dialog, Empty, Field, useConfirm, useToast }
 import { LookupView } from "../../components/results";
 import { WalletLookupView, type WalletLookup } from "../../components/wallet";
 import { useRefreshPerson } from "./PersonPage";
+import { CAREER_KINDS, careerFields, careerValue, type CareerFields } from "../../components/career";
 import { ExpandDialog, ImportDialog } from "./automation";
 
 const KIND_ORDER = Object.keys(KIND_META);
@@ -207,22 +208,29 @@ function ItemRow({ item, personId, onEdit }: { item: Item; personId: string; onE
   );
 }
 
-function ItemDialog({ personId, item, onClose }: { personId: string; item: Partial<Item>; onClose: () => void }) {
+export function ItemDialog({ personId, item, onClose }: { personId: string; item: Partial<Item>; onClose: () => void }) {
   const isNew = !item.id;
   const [it, setIt] = useState<Partial<Item>>({ confidence: 100, ...item });
   const refresh = useRefreshPerson(personId);
   const toast = useToast();
   const meta = KIND_META[it.kind ?? "other"] ?? KIND_META.other;
   const set = <K extends keyof Item>(k: K, v: Item[K]) => setIt((x) => ({ ...x, [k]: v }));
+  const isCareer = CAREER_KINDS.has(it.kind ?? "");
+  const cf = careerFields({ data: it.data ?? {} });
+  // Older career entries hold free text only; keep the value field for them.
+  const structured = isCareer && (isNew || !!cf.title || !!cf.organization);
+  const setField = (k: keyof CareerFields, v: string) => setIt((x) => ({ ...x, data: { ...(x.data ?? {}), [k]: v } }));
+  const body = (): Partial<Item> => (structured ? { ...it, value: careerValue(it.kind!, cf) } : it);
   const save = useMutation({
-    mutationFn: () => (isNew ? api.post<Item>(`/people/${enc(personId)}/items`, it) : api.put<Item>(`/items/${enc(item.id!)}`, it)),
+    mutationFn: () => (isNew ? api.post<Item>(`/people/${enc(personId)}/items`, body()) : api.put<Item>(`/items/${enc(item.id!)}`, body())),
     onSuccess: () => {
       refresh();
       onClose();
     },
     onError: (e) => toast(errorMessage(e), true),
   });
-  const valid = !!it.value?.trim();
+  const valid = structured ? !!(cf.title?.trim() || cf.organization?.trim()) : !!it.value?.trim();
+  const edu = it.kind === "education";
 
   return (
     <Dialog
@@ -257,9 +265,44 @@ function ItemDialog({ personId, item, onClose }: { personId: string; item: Parti
           <Field label="Label" hint="e.g. work, personal, old">
             <input className="input" value={it.label ?? ""} onChange={(e) => set("label", e.target.value)} />
           </Field>
-          <Field label="Value" className="span-all">
-            <input className="input" value={it.value ?? ""} placeholder={meta.placeholder} onChange={(e) => set("value", e.target.value)} autoFocus />
-          </Field>
+          {structured ? (
+            <>
+              <Field label={edu ? "Degree" : "Title"}>
+                <input className="input" value={cf.title ?? ""} placeholder={edu ? "MSc Computer Science" : "Software Engineer"} onChange={(e) => setField("title", e.target.value)} autoFocus />
+              </Field>
+              <Field label={edu ? "School" : "Organization"}>
+                <input className="input" value={cf.organization ?? ""} placeholder={edu ? "Karlsruhe Institute of Technology" : "Company"} onChange={(e) => setField("organization", e.target.value)} />
+              </Field>
+              {edu ? (
+                <Field label="Field of study">
+                  <input className="input" value={cf.field ?? ""} onChange={(e) => setField("field", e.target.value)} />
+                </Field>
+              ) : (
+                <Field label="Employment type">
+                  <input className="input" list="employment-types" value={cf.employment_type ?? ""} onChange={(e) => setField("employment_type", e.target.value)} />
+                  <datalist id="employment-types">
+                    {["full-time", "part-time", "self-employed", "freelance", "contract", "internship", "apprenticeship", "volunteer", "teaching", "research", "board"].map((t) => (
+                      <option key={t} value={t} />
+                    ))}
+                  </datalist>
+                </Field>
+              )}
+              <Field label="Location">
+                <input className="input" value={cf.location ?? ""} placeholder="City, region or remote" onChange={(e) => setField("location", e.target.value)} />
+              </Field>
+              <Field label="Description" className="span-all">
+                <textarea className="textarea" rows={2} value={cf.description ?? ""} onChange={(e) => setField("description", e.target.value)} />
+              </Field>
+            </>
+          ) : isCareer ? (
+            <Field label="Value" className="span-all" hint="This older entry has no separate title and organization. Add one entry per position instead, then delete it.">
+              <textarea className="textarea" rows={5} value={it.value ?? ""} onChange={(e) => set("value", e.target.value)} autoFocus />
+            </Field>
+          ) : (
+            <Field label="Value" className="span-all">
+              <input className="input" value={it.value ?? ""} placeholder={meta.placeholder} onChange={(e) => set("value", e.target.value)} autoFocus />
+            </Field>
+          )}
           <Field label="Source" className="span-all" hint="Where this came from: a URL, a document, a tool.">
             <input className="input" value={it.source ?? ""} onChange={(e) => set("source", e.target.value)} />
           </Field>
@@ -268,7 +311,7 @@ function ItemDialog({ personId, item, onClose }: { personId: string; item: Parti
           </Field>
           <span />
           <Field label="From">
-            <input className="input" value={it.start_date ?? ""} placeholder="YYYY-MM-DD" onChange={(e) => set("start_date", e.target.value)} />
+            <input className="input" value={it.start_date ?? ""} placeholder={isCareer ? "YYYY-MM or YYYY" : "YYYY-MM-DD"} onChange={(e) => set("start_date", e.target.value)} />
           </Field>
           <Field label="Until">
             <input className="input" value={it.end_date ?? ""} placeholder="empty = current" onChange={(e) => set("end_date", e.target.value)} />

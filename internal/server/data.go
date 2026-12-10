@@ -193,6 +193,10 @@ func (s *Server) normalizeItem(ctx context.Context, it *store.Item) string {
 	if !store.ValidItemKind(it.Kind) {
 		return "unknown item kind"
 	}
+	if it.Data == nil {
+		it.Data = store.JSONMap{}
+	}
+	normalizeCareer(it)
 	if it.Value == "" {
 		return "value is required"
 	}

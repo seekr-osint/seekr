@@ -450,3 +450,19 @@ table.table { width: 100%; border-collapse: collapse; }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
 ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); background-clip: content-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
+
+/* ---------- career timeline (occupation, education) ---------- */
+.career-entry { display: flex; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); align-items: flex-start; min-width: 0; }
+.career-entry:last-child { border-bottom: 0; }
+.career-entry .grow { flex: 1; min-width: 0; }
+.career-title { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.career-roles { margin-top: 10px; display: flex; flex-direction: column; }
+.career-role { position: relative; padding: 0 0 14px 20px; }
+.career-role:last-child { padding-bottom: 0; }
+/* dot per role, joined by a line */
+.career-role::before { content: ""; position: absolute; left: 2px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.career-role:not(:last-child)::after { content: ""; position: absolute; left: 5px; top: 18px; bottom: 2px; width: 2px; background: var(--border-strong); }
+.career-desc { color: var(--text-2); margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; }
+.clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.linklike { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.linklike:hover { text-decoration: underline; }

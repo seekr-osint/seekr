@@ -8,6 +8,9 @@ import { formatBirthday } from "../../lib/format";
 import { Badge, Button, Card, Empty, ExtLink, Field, Segmented, TagInput, useToast } from "../../components/ui";
 import { useTags } from "../People";
 import { useRefreshPerson, useSavePerson } from "./PersonPage";
+import { ItemDialog } from "./IdentifiersTab";
+import { CareerTimeline } from "../../components/career";
+import type { Item } from "../../lib/types";
 
 function pick(p: PersonDetail): Person {
   const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, profile_suggestions: _s, ...core } = p;
@@ -18,7 +21,9 @@ export function OverviewTab({ person, onTab }: { person: PersonDetail; onTab: (t
   const [editing, setEditing] = useState(false);
   const confirmedAccounts = person.accounts.filter((a) => a.status === "confirmed");
   const pendingAccounts = person.accounts.filter((a) => a.status === "found").length;
-  const keyKinds = ["email", "phone", "username", "address", "occupation"];
+  const keyKinds = ["email", "phone", "username", "address"];
+  const [editingItem, setEditingItem] = useState<Partial<Item> | null>(null);
+  const career = (["occupation", "education"] as const).map((kind) => ({ kind, items: person.items.filter((i) => i.kind === kind) }));
 
   return (
     <div className="grid-2">
@@ -30,6 +35,21 @@ export function OverviewTab({ person, onTab }: { person: PersonDetail; onTab: (t
         >
           {editing ? <ProfileForm person={person} onDone={() => setEditing(false)} /> : <ProfileView p={person} />}
         </Card>
+        {career.filter((c) => c.items.length > 0).map(({ kind, items }) => (
+          <Card
+            key={kind}
+            title={kind === "occupation" ? "Experience" : "Education"}
+            actions={
+              <Button size="sm" variant="ghost" onClick={() => setEditingItem({ kind })}>
+                Add
+              </Button>
+            }
+            bodyless
+          >
+            <CareerTimeline items={items} kind={kind} onSelect={setEditingItem} />
+          </Card>
+        ))}
+        {editingItem && <ItemDialog personId={person.id} item={editingItem} onClose={() => setEditingItem(null)} />}
       </div>
 
       <div className="stack">
