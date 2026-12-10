@@ -68,6 +68,53 @@ function withSettings(title: string, render: (s: SettingsT) => React.ReactNode) 
   };
 }
 
+interface SearchUsage {
+  engine: string;
+  used: number;
+  limit: number;
+  period: "day" | "week" | "month";
+  resets: string;
+}
+
+/** Limit for a paid search API: searches per day, week or month, with this period's usage. */
+function SearchLimit({ prefix, engine, s }: { prefix: string; engine: string; s: SettingsT }) {
+  const save = useSaveSettings();
+  const usage = useQuery({ queryKey: ["search-usage"], queryFn: () => api.get<SearchUsage[]>("/search/usage"), refetchInterval: 60_000 });
+  const curLimit = String(s[`${prefix}_limit`] ?? "");
+  const curPeriod = String(s[`${prefix}_period`] || "month");
+  const [limit, setLimit] = useState(curLimit);
+  const [period, setPeriod] = useState(curPeriod);
+  useEffect(() => setLimit(curLimit), [curLimit]);
+  useEffect(() => setPeriod(curPeriod), [curPeriod]);
+  const u = usage.data?.find((x) => x.engine === engine);
+  const qc = useQueryClient();
+  return (
+    <div className="stack-sm">
+      <div className="row">
+        <input className="input" style={{ width: 110 }} type="number" min={0} placeholder="No limit" value={limit} onChange={(e) => setLimit(e.target.value)} />
+        <span className="muted small">searches per</span>
+        <select className="select" value={period} onChange={(e) => setPeriod(e.target.value)}>
+          <option value="day">day</option>
+          <option value="week">week (Mon–Sun)</option>
+          <option value="month">month</option>
+        </select>
+        <Button
+          disabled={limit === curLimit && period === curPeriod}
+          onClick={() => save.mutate({ [`${prefix}_limit`]: limit, [`${prefix}_period`]: period }, { onSuccess: () => qc.invalidateQueries({ queryKey: ["search-usage"] }) })}
+        >
+          Save
+        </Button>
+      </div>
+      {u && (
+        <span className="faint small">
+          Used {u.used}
+          {u.limit > 0 ? ` of ${u.limit}` : ""} this {u.period}, resets {formatDateTime(u.resets)}.
+        </span>
+      )}
+    </div>
+  );
+}
+
 export const Integrations = withSettings("Optional integrations", (s) => (
   <div className="stack">
     <p className="muted small">
@@ -112,11 +159,17 @@ export const Integrations = withSettings("Optional integrations", (s) => (
       <Field label="Brave Search API key" hint={<>Free tier available. <ExtLink href="https://api-dashboard.search.brave.com/">Get a key</ExtLink></>}>
         <SecretInput k="brave_search_key" s={s} />
       </Field>
-      <Field label="Google Programmable Search key" hint={<>Custom Search JSON API. <ExtLink href="https://developers.google.com/custom-search/v1/introduction">Get a key</ExtLink></>}>
+      <Field label="Brave Search API limit" hint="When reached, searches skip Brave and use the other engines until the period ends. Every request counts. Empty or 0 = no limit.">
+        <SearchLimit prefix="brave_search" engine="Brave API" s={s} />
+      </Field>
+      <Field label="Google Programmable Search key" hint={<>Custom Search JSON API. Closed to new customers; Google shuts it down on 2027-01-01. <ExtLink href="https://developers.google.com/custom-search/v1/introduction">Get a key</ExtLink></>}>
         <SecretInput k="google_search_key" s={s} />
       </Field>
       <Field label="Google search engine ID (cx)" hint={<>Create an engine that searches the entire web. <ExtLink href="https://programmablesearchengine.google.com/">Control panel</ExtLink></>}>
         <TextSetting k="google_search_cx" s={s} />
+      </Field>
+      <Field label="Google Programmable Search limit" hint="Google gives 100 free searches a day, then charges per search.">
+        <SearchLimit prefix="google_search" engine="Google API" s={s} />
       </Field>
     </div>
   </div>

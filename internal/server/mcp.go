@@ -656,7 +656,7 @@ func mcpTools() []mcpTool {
 		{name: "web_search", title: "Web search", lookup: true,
 			description: "Search the web. Configured API engines (SearXNG, Brave Search API, Google Programmable Search) go first, then DuckDuckGo, Google, Bing, Brave, Mojeek. Supports quotes, OR and site:. " +
 				"Hits that do not contain the quoted phrases or are not on the site: filter are dropped, and an engine that returns only such hits counts as failed. " +
-				"The result names the engine used, whether it was a fallback, and every engine's attempt (ok, no_results, irrelevant, blocked, error, skipped). " +
+				"The result names the engine used, whether it was a fallback, and every engine's attempt (ok, no_results, irrelevant, blocked, error, skipped, quota = the investigator's search limit for a paid API is used up). " +
 				"If reliable is false, an empty result means the search did not work, NOT that nothing exists: say so instead of concluding there is nothing about the person. " +
 				"Pass person_id to search through the proxy of that person's case.",
 			schema: obj([]string{"query"}, map[string]any{"query": str("Search query"), "person_id": str("Optional person the research is for (uses the case's proxy settings)")}),

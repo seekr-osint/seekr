@@ -121,6 +121,8 @@ Programmable Search key and engine ID. Configured API engines are tried first. E
 reports every engine it tried and why it moved on, and marks the result `reliable: false`
 when no engine gave a trustworthy answer. Searches for a person in a case go through the
 case's proxy; an engine that blocks is skipped for 10 minutes, doubling up to 2 hours.
+Paid API engines (Brave, Google) can be given a limit of searches per day, week or month;
+once it is reached they are skipped until the period ends, and Settings shows the usage.
 
 **Workspace**
 

@@ -34,6 +34,7 @@ const (
 	AttemptBlocked    = "blocked"    // bot check, consent wall or rate limit
 	AttemptError      = "error"      // network error, bad key, unexpected status
 	AttemptSkipped    = "skipped"    // not tried: cooling down after a block, or an earlier engine answered
+	AttemptQuota      = "quota"      // not tried: the engine's search limit for the period is used up
 )
 
 // SearchAttempt reports what one engine did for a query.
@@ -138,6 +139,10 @@ type Search struct {
 	Engines []*SearchEngine
 	// Keys returns the API keys to use; may be nil.
 	Keys func(ctx context.Context) SearchKeys
+	// Quota, if set, is called before each request to an API engine. It
+	// counts the request and returns an error when the engine's limit is
+	// used up, in which case the engine is not called.
+	Quota func(ctx context.Context, engine string) error
 	// Endpoint, if set, replaces the first scraped engine's URL (for tests).
 	Endpoint string
 	// Cooldown after the first block (default 10 minutes); MaxCooldown caps
@@ -241,6 +246,12 @@ func (s *Search) Run(ctx context.Context, query string) (*SearchResponse, error)
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
+		}
+		if sl.e.API && s.Quota != nil {
+			if err := s.Quota(ctx, sl.e.Name); err != nil {
+				a.Status, a.Error = AttemptQuota, err.Error()
+				continue
+			}
 		}
 		res, err := s.runEngine(ctx, sl.e, query)
 		switch {

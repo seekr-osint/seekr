@@ -62,15 +62,16 @@ type Server struct {
 	customErr string
 	listState []sitelists.Status
 
-	proxyClients map[string]*clientSet
-	mcpLimiter   *rateLimiter
-	apiOnce      sync.Once
-	sessionPace  sessionPacer
-	pages        pageCache
-	apiHandler   http.Handler
-	monitorMu    sync.Mutex
-	ext          *extRuns
-	tiles        tileCache
+	proxyClients  map[string]*clientSet
+	searchQuotaMu sync.Mutex
+	mcpLimiter    *rateLimiter
+	apiOnce       sync.Once
+	sessionPace   sessionPacer
+	pages         pageCache
+	apiHandler    http.Handler
+	monitorMu     sync.Mutex
+	ext           *extRuns
+	tiles         tileCache
 }
 
 // New builds a server from config.
@@ -174,7 +175,7 @@ func (s *Server) githubToken(ctx context.Context) string {
 // newSearch returns a web search over hc that uses the API engines
 // configured in the settings.
 func (s *Server) newSearch(hc *httpx.Client) *tools.Search {
-	return &tools.Search{HTTP: hc, Keys: s.searchKeys}
+	return &tools.Search{HTTP: hc, Keys: s.searchKeys, Quota: s.searchQuota}
 }
 
 func (s *Server) searchKeys(ctx context.Context) tools.SearchKeys {
@@ -369,6 +370,7 @@ func (s *Server) routes(r chi.Router) {
 	r.Post("/import", s.handleImport)
 
 	r.Get("/settings", s.handleGetSettings)
+	r.Get("/search/usage", s.handleSearchUsage)
 	r.Get("/services", s.handleListServices)
 	r.Get("/services/health", s.handleServiceHealth)
 	r.Get("/services/lists", s.handleSiteLists)

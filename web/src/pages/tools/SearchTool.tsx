@@ -12,7 +12,7 @@ interface Hit {
 
 interface Attempt {
   engine: string;
-  status: "ok" | "no_results" | "irrelevant" | "blocked" | "error" | "skipped";
+  status: "ok" | "no_results" | "irrelevant" | "blocked" | "error" | "skipped" | "quota";
   results?: number;
   relevant?: number;
   error?: string;
@@ -35,6 +35,7 @@ const STATUS_TONE: Record<Attempt["status"], "success" | "warning" | "danger" | 
   blocked: "danger",
   error: "danger",
   skipped: undefined,
+  quota: "warning",
 };
 
 function Attempts({ attempts }: { attempts: Attempt[] }) {

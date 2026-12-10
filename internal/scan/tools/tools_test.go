@@ -372,3 +372,25 @@ func TestSearchParsers(t *testing.T) {
 		t.Errorf("ddg lite: %+v %v", l, err)
 	}
 }
+
+func TestSearchQuotaHook(t *testing.T) {
+	var apiCalls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/searx/search" {
+			apiCalls++
+			io.WriteString(w, `{"results":[{"title":"Jane Doe","url":"https://example.com/jane"}]}`)
+			return
+		}
+		io.WriteString(w, `<div class="result"><a class="result__a" href="https://example.com/ddg">Jane Doe</a></div>`)
+	}))
+	defer srv.Close()
+	ddg := DefaultSearchEngines()[0]
+	ddg.Endpoint = srv.URL + "/ddg"
+	s := &Search{HTTP: client(), Engines: []*SearchEngine{ddg},
+		Keys:  func(context.Context) SearchKeys { return SearchKeys{SearXNG: srv.URL + "/searx"} },
+		Quota: func(context.Context, string) error { return fmt.Errorf("search limit reached") }}
+	out, err := s.Run(context.Background(), `"Jane Doe"`)
+	if err != nil || apiCalls != 0 || out.Engine != "DuckDuckGo" || out.Attempts[0].Status != AttemptQuota {
+		t.Fatalf("quota should skip the API engine: calls=%d %+v %v", apiCalls, out, err)
+	}
+}

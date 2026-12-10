@@ -232,6 +232,7 @@ var settingKeys = map[string]bool{
 	"censys_secret": true, "intelx_key": true, "intelx_host": true, "opencorporates_token": true,
 	// web search engines
 	"searxng_url": true, "brave_search_key": true, "google_search_key": true, "google_search_cx": true,
+	"brave_search_limit": true, "brave_search_period": true, "google_search_limit": true, "google_search_period": true,
 	// automation limits
 	"mcp_lookups_per_minute": true, "transform_max_depth": true, "transform_max_lookups": true,
 	// site lists
@@ -300,6 +301,10 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		default:
 			writeError(w, http.StatusBadRequest, "invalid value for "+k)
+			return
+		}
+		if err := validateSearchSetting(k, sv); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		if err := s.Store.SetSetting(r.Context(), k, sv); err != nil {
