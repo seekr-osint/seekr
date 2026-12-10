@@ -130,3 +130,74 @@ func TestExtensionZip(t *testing.T) {
 		}
 	}
 }
+
+// A page captured in the browser for a person (no case) shows up in the
+// cases the person belongs to, and the AI can find and read it.
+func TestBrowserCaptureListedInCase(t *testing.T) {
+	e := newEnv(t, nil)
+	var p store.Person
+	e.do("POST", "/api/people", map[string]any{"name": "Alice"}, &p)
+	var c, other store.Case
+	e.do("POST", "/api/cases", map[string]any{"name": "Alice case"}, &c)
+	e.do("POST", "/api/cases", map[string]any{"name": "Other case"}, &other)
+	e.do("PUT", "/api/cases/"+c.ID+"/people/"+p.ID, nil, nil)
+	e.do("PUT", "/api/cases/"+other.ID+"/people/"+p.ID, nil, nil)
+
+	var out struct {
+		Evidence store.Evidence `json:"evidence"`
+	}
+	if code := e.do("POST", "/api/evidence/browser", map[string]any{"url": "https://x.com/alice", "person_id": p.ID,
+		"html": "<html><head><title>Alice on X</title></head><body><p>Posts about Acme</p></body></html>"}, &out); code != 201 {
+		t.Fatalf("capture: %d", code)
+	}
+	// A capture filed under the other case stays in that case only.
+	var filed struct {
+		Evidence store.Evidence `json:"evidence"`
+	}
+	e.do("POST", "/api/evidence/browser", map[string]any{"url": "https://x.com/alice/status/1", "person_id": p.ID, "case_id": other.ID,
+		"html": "<html><head><title>Filed elsewhere</title></head><body>x</body></html>"}, &filed)
+
+	var detail struct {
+		Case     store.Case       `json:"case"`
+		Evidence []store.Evidence `json:"evidence"`
+	}
+	e.do("GET", "/api/cases/"+c.ID, nil, &detail)
+	if len(detail.Evidence) != 1 || detail.Evidence[0].ID != out.Evidence.ID || detail.Case.EvidenceCount != 1 {
+		t.Fatalf("case evidence: count %d, %+v", detail.Case.EvidenceCount, detail.Evidence)
+	}
+	e.do("GET", "/api/cases/"+other.ID, nil, &detail)
+	if len(detail.Evidence) != 2 {
+		t.Fatalf("other case evidence: %+v", detail.Evidence)
+	}
+	var tl []store.TimelineEntry
+	e.do("GET", "/api/cases/"+c.ID+"/timeline", nil, &tl)
+	found := false
+	for _, x := range tl {
+		found = found || (x.Kind == "evidence" && x.RefID == out.Evidence.ID)
+	}
+	if !found {
+		t.Fatalf("timeline: %+v", tl)
+	}
+
+	var tok map[string]any
+	e.do("POST", "/api/tokens", map[string]any{"name": "claude", "scope": "read"}, &tok)
+	ai := tok["secret"].(string)
+	e.mcp(ai, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+		"params": map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "Claude"}}})
+	text, isErr := mcpText(t, e.mcp(ai, toolCall(2, "list_evidence", map[string]any{"case_id": c.ID})))
+	if isErr || !strings.Contains(text, out.Evidence.ID) || strings.Contains(text, filed.Evidence.ID) {
+		t.Fatalf("list_evidence case: %s", text)
+	}
+	text, isErr = mcpText(t, e.mcp(ai, toolCall(3, "list_evidence", map[string]any{"person_id": p.ID})))
+	if isErr || !strings.Contains(text, out.Evidence.ID) || !strings.Contains(text, filed.Evidence.ID) {
+		t.Fatalf("list_evidence person: %s", text)
+	}
+	text, isErr = mcpText(t, e.mcp(ai, toolCall(4, "get_person_report", map[string]any{"person_id": p.ID})))
+	if isErr || !strings.Contains(text, "## Evidence") || !strings.Contains(text, out.Evidence.ID) {
+		t.Fatalf("report: %s", text)
+	}
+	text, isErr = mcpText(t, e.mcp(ai, toolCall(5, "read_capture", map[string]any{"evidence_id": out.Evidence.ID})))
+	if isErr || !strings.Contains(text, "Posts about Acme") {
+		t.Fatalf("read_capture: %s", text)
+	}
+}

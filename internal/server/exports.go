@@ -385,7 +385,8 @@ func (s *Server) caseReportData(r *http.Request) (report.HTMLData, error) {
 	}
 	tl, _ := s.Store.CaseTimeline(ctx, c.ID)
 	data.Timeline = filter(tl, func(e store.TimelineEntry) bool { return e.PersonID == "" || s.canSeePerson(r, e.PersonID) })
-	data.Evidence, _ = s.Store.ListEvidence(ctx, c.ID, "")
+	ev, _ := s.Store.ListEvidence(ctx, c.ID, "")
+	data.Evidence = filter(ev, func(e store.Evidence) bool { return e.PersonID == "" || s.canSeePerson(r, e.PersonID) })
 	return data, nil
 }
 

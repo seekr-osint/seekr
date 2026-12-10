@@ -91,6 +91,7 @@ func (s *Server) handleGetCase(w http.ResponseWriter, r *http.Request) {
 	}
 	members, _ := s.Store.CaseMembers(ctx, id)
 	evidence, _ := s.Store.ListEvidence(ctx, id, "")
+	evidence = filter(evidence, func(e store.Evidence) bool { return e.PersonID == "" || s.canSeePerson(r, e.PersonID) })
 	a := actorFrom(ctx)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"case": c, "people": visiblePeople(r, people), "members": members, "evidence": evidence,
@@ -289,19 +290,23 @@ func (s *Server) handlePersonCases(w http.ResponseWriter, r *http.Request) {
 // --- evidence -----------------------------------------------------------------
 
 func (s *Server) handlePersonEvidence(w http.ResponseWriter, r *http.Request) {
-	ev, err := s.Store.ListEvidence(r.Context(), "", urlParam(r, "id"))
+	ev, err := s.personEvidence(r.Context(), urlParam(r, "id"))
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
-	acc := actorFrom(r.Context()).Access
-	out := []store.Evidence{}
-	for _, e := range ev {
-		if e.CaseID == "" || acc.CanSeeCase(e.CaseID) {
-			out = append(out, e)
-		}
+	writeJSON(w, http.StatusOK, ev)
+}
+
+// personEvidence lists a person's captures, without those of cases the
+// actor cannot see.
+func (s *Server) personEvidence(ctx context.Context, personID string) ([]store.Evidence, error) {
+	ev, err := s.Store.ListEvidence(ctx, "", personID)
+	if err != nil {
+		return nil, err
 	}
-	writeJSON(w, http.StatusOK, out)
+	acc := actorFrom(ctx).Access
+	return filter(ev, func(e store.Evidence) bool { return e.CaseID == "" || acc.CanSeeCase(e.CaseID) }), nil
 }
 
 // evidenceAccess hides captures of hidden cases or people and blocks

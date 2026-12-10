@@ -119,6 +119,25 @@ func (s *Server) handleMarkdown(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, safeFilename(d.Name)))
 	}
 	io.WriteString(w, report.Markdown(d))
+	// Captured pages, with their IDs so an AI client can open them with
+	// read_capture.
+	if ev, err := s.personEvidence(r.Context(), d.ID); err == nil && len(ev) > 0 {
+		var b strings.Builder
+		b.WriteString("\n## Evidence\n\n")
+		for _, e := range ev {
+			fmt.Fprintf(&b, "- %s <%s>, captured %s by %s (evidence_id `%s`", mdLine(firstNonEmpty(e.Title, e.URL)), e.URL, e.CapturedAt, mdLine(e.CapturedBy), e.ID)
+			if e.CaseID != "" {
+				fmt.Fprintf(&b, ", case `%s`", e.CaseID)
+			}
+			b.WriteString(")\n")
+		}
+		io.WriteString(w, b.String())
+	}
+}
+
+// mdLine keeps text on one line of a Markdown list.
+func mdLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func safeFilename(s string) string {

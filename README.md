@@ -372,6 +372,9 @@ should not load themselves, with a reason ("probably her second account: same em
 bio"). The requests appear under *Pages to visit* on the person's Evidence tab and in the
 extension, with an Open button. Capturing the page answers the request, and the AI reads it
 with `list_visits` and `read_capture`. A capture contains what your account sees on that page.
+Pages you capture for a person also appear in every case that person belongs to (unless you
+file them under a specific case), and the AI finds them with `list_evidence` or in the
+person report, without needing an evidence ID from you.
 
 **Local (stdio).** The client starts seekr itself. For Claude Code:
 

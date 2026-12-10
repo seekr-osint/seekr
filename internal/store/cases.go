@@ -71,11 +71,19 @@ type Evidence struct {
 	CapturedAt       string            `json:"captured_at"`
 }
 
-const caseSelect = `SELECT c.id, c.name, c.status, c.description, c.purpose, c.legal_basis, c.visibility, c.proxy,
+var caseSelect = `SELECT c.id, c.name, c.status, c.description, c.purpose, c.legal_basis, c.visibility, c.proxy,
 	c.retention_until, c.created_by, c.created_at, c.updated_at,
 	(SELECT COUNT(*) FROM case_people cp WHERE cp.case_id = c.id),
-	(SELECT COUNT(*) FROM evidence e WHERE e.case_id = c.id)
+	(SELECT COUNT(*) FROM evidence e WHERE ` + caseEvidenceWhere("c.id") + `)
 	FROM cases c`
+
+// caseEvidenceWhere matches the captures of a case: those filed under it,
+// and those of its people that are filed under no case (for example pages
+// captured in the browser extension for a person).
+func caseEvidenceWhere(caseID string) string {
+	return `(e.case_id = ` + caseID + ` OR (e.case_id IS NULL AND e.person_id IN
+		(SELECT cp2.person_id FROM case_people cp2 WHERE cp2.case_id = ` + caseID + `)))`
+}
 
 func scanCase(r scanner) (Case, error) {
 	var c Case
@@ -475,7 +483,7 @@ func (s *Store) CaseTimeline(ctx context.Context, caseID string) ([]TimelineEntr
 			return e, err
 		}},
 		{`SELECT e.id, e.url, e.title, e.captured_at, COALESCE(e.person_id,''), COALESCE(p.name,'') FROM evidence e
-			LEFT JOIN people p ON p.id = e.person_id WHERE e.case_id = ?`, func(r *sql.Rows) (TimelineEntry, error) {
+			LEFT JOIN people p ON p.id = e.person_id WHERE ` + caseEvidenceWhere("?1"), func(r *sql.Rows) (TimelineEntry, error) {
 			var title string
 			e := TimelineEntry{Kind: "evidence"}
 			err := r.Scan(&e.RefID, &e.URL, &title, &e.Date, &e.PersonID, &e.PersonName)
@@ -551,8 +559,9 @@ func (s *Store) CreateEvidence(ctx context.Context, e *Evidence, html, screensho
 }
 
 // ListEvidence returns captures of a case or a person (one of them set).
+// A case's captures include those of its people filed under no case.
 func (s *Store) ListEvidence(ctx context.Context, caseID, personID string) ([]Evidence, error) {
-	q, arg := evidenceSelect+` WHERE e.case_id = ?`, caseID
+	q, arg := evidenceSelect+` WHERE `+caseEvidenceWhere("?1"), caseID
 	if caseID == "" {
 		q, arg = evidenceSelect+` WHERE e.person_id = ?`, personID
 	}
