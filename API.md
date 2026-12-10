@@ -325,7 +325,7 @@ curl "localhost:8080/search/google/seekr-osint"
 ]
 ```
 ### GitHub deep investigation
-GitHub deep investigation checks rather git leaked any email adresses.
+GitHub deep investigation checks rather git leaked any email addresses.
 ```sh
 curl localhost:8080/deep/github/9glenda
 ```
