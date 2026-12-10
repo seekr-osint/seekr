@@ -126,7 +126,21 @@ export interface MediaInfo {
   phash: string;
 }
 
+export interface ProfileSuggestion {
+  id: string;
+  person_id: string;
+  field: "aliases" | "birthday" | "gender" | "nationality" | "ethnicity" | "civil_status" | "religion";
+  value: string;
+  reason: string;
+  confidence: number;
+  source: string;
+  status: "pending" | "accepted" | "rejected";
+  created_at: string;
+  current: string;
+}
+
 export interface PersonDetail extends Person {
+  profile_suggestions?: ProfileSuggestion[];
   items: Item[];
   accounts: Account[];
   relations: RelationView[];

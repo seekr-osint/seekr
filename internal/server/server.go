@@ -257,6 +257,10 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/cases", s.handlePersonCases)
 		r.Get("/evidence", s.handlePersonEvidence)
 		r.Post("/import", s.handleImportResults)
+		r.Get("/profile-suggestions", s.handleListProfileSuggestions)
+		r.Post("/profile-suggestions", s.handleCreateProfileSuggestion)
+		r.Post("/profile-suggestions/{sid}/accept", s.handleDecideProfileSuggestion(true))
+		r.Post("/profile-suggestions/{sid}/reject", s.handleDecideProfileSuggestion(false))
 	})
 	r.Get("/tags", s.handleTags)
 

@@ -295,7 +295,8 @@ seekr includes a [Model Context Protocol](https://modelcontextprotocol.io) serve
 over 40 tools: search and read people and cases, run lookups and username scans (optionally
 with the site lists), run external tools, read document metadata, search code and pastes,
 load social connections, compute sun positions, propose identifiers, accounts and
-relations, search the web and read pages, capture pages and draft reports. It also offers
+relations, suggest profile fields (birthday, nationality, gender, civil status, aliases…), search
+the web and read pages, capture pages and draft reports. It also offers
 resources (`seekr://person/{id}`, `seekr://case/{id}`) and prompts (research a person online,
 expand an identifier, summarize a case, find contradictions, draft a report).
 
@@ -304,7 +305,9 @@ expand an identifier, summarize a case, find contradictions, draft a report).
 (`get_person_report`), searches the web with targeted queries (`web_search`, with `site:`
 filters for social networks), reads the promising pages (`read_page`) and the dedicated
 lookups, and adds what it can corroborate as suggestions with source URLs, plus a note on
-what it searched and ruled out. Pages that need JavaScript or a login (X, Instagram,
+what it searched and ruled out. Profile fields it finds (birthday, nationality, aliases…) appear
+under *Suggested profile fields* on the person's Overview: nothing is written to the profile
+until you accept it. Pages that need JavaScript or a login (X, Instagram,
 Facebook, LinkedIn) return little; the client relies on search results and public pages for
 those unless you save a login for them (see below). `read_page` refuses addresses on your own
 network (localhost, private and Tailscale ranges, `.local`/`.lan` names), also after redirects

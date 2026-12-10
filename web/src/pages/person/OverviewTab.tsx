@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { Pencil } from "lucide-react";
-import type { Person, PersonDetail } from "../../lib/types";
+import { useMutation } from "@tanstack/react-query";
+import { Check, Pencil, Sparkles, X } from "lucide-react";
+import type { Person, PersonDetail, ProfileSuggestion } from "../../lib/types";
+import { api, enc, errorMessage } from "../../lib/api";
 import { CIVIL_STATUS, GENDERS, KIND_META } from "../../lib/kinds";
 import { ageFrom, formatDate } from "../../lib/format";
-import { Button, Card, Empty, ExtLink, Field, Segmented, TagInput, useToast } from "../../components/ui";
+import { Badge, Button, Card, Empty, ExtLink, Field, Segmented, TagInput, useToast } from "../../components/ui";
 import { useTags } from "../People";
-import { useSavePerson } from "./PersonPage";
+import { useRefreshPerson, useSavePerson } from "./PersonPage";
 
 function pick(p: PersonDetail): Person {
-  const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, ...core } = p;
+  const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, profile_suggestions: _s, ...core } = p;
   return core;
 }
 
@@ -20,12 +22,15 @@ export function OverviewTab({ person, onTab }: { person: PersonDetail; onTab: (t
 
   return (
     <div className="grid-2">
-      <Card
-        title="Profile"
-        actions={!editing && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setEditing(true)}>Edit</Button>}
-      >
-        {editing ? <ProfileForm person={person} onDone={() => setEditing(false)} /> : <ProfileView p={person} />}
-      </Card>
+      <div className="stack">
+        {!!person.profile_suggestions?.length && <ProfileSuggestions personId={person.id} list={person.profile_suggestions} />}
+        <Card
+          title="Profile"
+          actions={!editing && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setEditing(true)}>Edit</Button>}
+        >
+          {editing ? <ProfileForm person={person} onDone={() => setEditing(false)} /> : <ProfileView p={person} />}
+        </Card>
+      </div>
 
       <div className="stack">
         <Card title="Key identifiers" actions={<Button size="sm" variant="ghost" onClick={() => onTab("identifiers")}>All</Button>} bodyless>
@@ -79,6 +84,65 @@ export function OverviewTab({ person, onTab }: { person: PersonDetail; onTab: (t
         )}
       </div>
     </div>
+  );
+}
+
+const FIELD_LABELS: Record<ProfileSuggestion["field"], string> = {
+  aliases: "Alias",
+  birthday: "Birthday",
+  gender: "Gender",
+  nationality: "Nationality",
+  ethnicity: "Ethnicity",
+  civil_status: "Civil status",
+  religion: "Religion",
+};
+
+/** Profile values proposed by AI clients or colleagues, waiting for review. */
+function ProfileSuggestions({ personId, list }: { personId: string; list: ProfileSuggestion[] }) {
+  const refresh = useRefreshPerson(personId);
+  const toast = useToast();
+  const decide = useMutation({
+    mutationFn: ({ id, accept }: { id: string; accept: boolean }) =>
+      api.post(`/people/${enc(personId)}/profile-suggestions/${enc(id)}/${accept ? "accept" : "reject"}`),
+    onSuccess: (_d, v) => {
+      toast(v.accept ? "Added to the profile" : "Rejected");
+      refresh();
+    },
+    onError: (e) => {
+      toast(errorMessage(e), true);
+      refresh();
+    },
+  });
+  return (
+    <Card title={`Suggested profile fields (${list.length})`} bodyless>
+      {list.map((g) => (
+        <div key={g.id} className="list-item suggested-row" style={{ alignItems: "flex-start" }}>
+          <span className="faint" style={{ display: "inline-flex", marginTop: 2 }}>
+            <Sparkles size={15} />
+          </span>
+          <div className="grow">
+            <div className="row wrap" style={{ gap: 6 }}>
+              <span className="muted">{FIELD_LABELS[g.field] ?? g.field}:</span>
+              <strong className="break">{g.value}</strong>
+              {g.confidence > 0 && <Badge tone={g.confidence < 50 ? "warning" : undefined} title="Confidence">{g.confidence}%</Badge>}
+            </div>
+            {g.current && g.field !== "aliases" && (
+              <div className="small muted">
+                Replaces <span className="break">{g.current}</span>
+              </div>
+            )}
+            {g.reason && <div className="small break item-reason">{g.reason}</div>}
+            <div className="small muted break">source: {g.source}</div>
+          </div>
+          <div className="row" style={{ gap: 4, flex: "none" }}>
+            <Button size="sm" icon={<Check />} disabled={decide.isPending} onClick={() => decide.mutate({ id: g.id, accept: true })}>
+              Accept
+            </Button>
+            <Button size="sm" variant="ghost" iconOnly icon={<X />} title="Reject" disabled={decide.isPending} onClick={() => decide.mutate({ id: g.id, accept: false })} />
+          </div>
+        </div>
+      ))}
+    </Card>
   );
 }
 

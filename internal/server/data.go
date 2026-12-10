@@ -72,7 +72,11 @@ func (s *Server) handleGetPerson(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Relations = rels
-	writeJSON(w, http.StatusOK, d)
+	pending, _ := s.Store.ListProfileSuggestions(r.Context(), d.ID, store.SuggestionPending)
+	writeJSON(w, http.StatusOK, struct {
+		store.PersonDetail
+		ProfileSuggestions []store.ProfileSuggestion `json:"profile_suggestions"`
+	}{d, pending})
 }
 
 func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +123,14 @@ func (s *Server) handleMarkdown(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, safeFilename(d.Name)))
 	}
 	io.WriteString(w, report.Markdown(d))
+	if gs, err := s.Store.ListProfileSuggestions(r.Context(), d.ID, store.SuggestionPending); err == nil && len(gs) > 0 {
+		var b strings.Builder
+		b.WriteString("\n## Suggested profile fields (not reviewed yet)\n\n")
+		for _, g := range gs {
+			fmt.Fprintf(&b, "- %s: %s (%d%%, from %s): %s\n", strings.ReplaceAll(g.Field, "_", " "), mdLine(g.Value), g.Confidence, mdLine(g.Source), mdLine(g.Reason))
+		}
+		io.WriteString(w, b.String())
+	}
 	// Captured pages, with their IDs so an AI client can open them with
 	// read_capture.
 	if ev, err := s.personEvidence(r.Context(), d.ID); err == nil && len(ev) > 0 {

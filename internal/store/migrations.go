@@ -283,4 +283,22 @@ CREATE TABLE visit_requests (
 CREATE INDEX visit_requests_status ON visit_requests(status);
 CREATE INDEX visit_requests_person ON visit_requests(person_id);
 `,
+	// v4: values for profile fields (birthday, nationality…) proposed by AI
+	// clients or colleagues, waiting for review.
+	`
+CREATE TABLE profile_suggestions (
+	id          TEXT PRIMARY KEY,
+	person_id   TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+	field       TEXT NOT NULL,
+	value       TEXT NOT NULL,
+	reason      TEXT NOT NULL DEFAULT '',
+	confidence  INTEGER NOT NULL DEFAULT 0,
+	source      TEXT NOT NULL DEFAULT '',
+	status      TEXT NOT NULL DEFAULT 'pending',
+	created_at  TEXT NOT NULL,
+	decided_by  TEXT NOT NULL DEFAULT '',
+	decided_at  TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX profile_suggestions_person ON profile_suggestions(person_id, status);
+`,
 }
