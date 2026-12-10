@@ -64,6 +64,7 @@ type Server struct {
 
 	proxyClients  map[string]*clientSet
 	searchQuotaMu sync.Mutex
+	agents        agentRuns
 	mcpLimiter    *rateLimiter
 	apiOnce       sync.Once
 	sessionPace   sessionPacer
@@ -106,6 +107,7 @@ func New(st *store.Store, cfg config.Config, version string, frontend fs.FS) (*S
 		s.BrowserProfilesDir = filepath.Join(dir, "browser-profiles")
 	}
 	s.Search = s.newSearch(hc)
+	st.InterruptAgentRuns(context.Background())
 	s.loadCustomServices()
 	return s, nil
 }
@@ -247,6 +249,13 @@ func (s *Server) routes(r chi.Router) {
 	r.Get("/mcp", s.handleMCPGet)
 	r.Get("/mcp/info", s.handleMCPInfo)
 	r.Get("/mcp/prompts/{name}", s.handleMCPPrompt)
+	r.Get("/ai/status", s.handleAIStatus)
+	r.Post("/ai/test", s.handleAITest)
+	r.Route("/ai-runs/{id}", func(r chi.Router) {
+		r.Use(s.ownerAccess("agent_run"))
+		r.Get("/", s.handleGetAgentRun)
+		r.Post("/stop", s.handleStopAgentRun)
+	})
 	r.Get("/extension.zip", s.handleExtensionZip)
 
 	r.Get("/people", s.handleListPeople)
@@ -270,6 +279,8 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/cases", s.handlePersonCases)
 		r.Get("/evidence", s.handlePersonEvidence)
 		r.Post("/import", s.handleImportResults)
+		r.Get("/ai-runs", s.handleListAgentRuns)
+		r.Post("/ai-runs", s.handleStartAgentRun)
 		r.Get("/profile-suggestions", s.handleListProfileSuggestions)
 		r.Post("/profile-suggestions", s.handleCreateProfileSuggestion)
 		r.Post("/profile-suggestions/{sid}/accept", s.handleDecideProfileSuggestion(true))

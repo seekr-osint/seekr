@@ -21,8 +21,9 @@ belong to. It is a single binary with an embedded web interface and a SQLite dat
 None of its core features need an API key; a few optional integrations do.
 
 AI clients such as Claude can work with seekr directly through its built-in
-[MCP server](#ai-clients-mcp), with guardrails: everything they add is marked as a suggestion
-for you to review.
+[MCP server](#ai-clients-mcp), or seekr can run the research itself with any
+OpenAI-compatible model API ([built-in AI agent](#built-in-ai-agent)). Either way, with
+guardrails: everything the AI adds is marked as a suggestion for you to review.
 
 ## Features
 
@@ -477,6 +478,35 @@ replaces a built-in service with the same name.
 
 `make test-live` checks every built-in service against the real sites. Sites change often,
 so run it before a release.
+
+
+## Built-in AI agent
+
+Instead of (or next to) an MCP client, seekr can run the research itself. It talks to any
+API that speaks the OpenAI chat completions format with tool calling: OpenAI, OpenRouter,
+Groq, Mistral, a local Ollama or LM Studio, or a hosted gateway. An admin sets it up under
+*Settings → Access & AI → Built-in AI agent*:
+
+- **API base URL**, e.g. `https://api.openai.com/v1` or `http://localhost:11434/v1` (seekr adds
+  `/chat/completions` itself; a URL that already ends with it works too)
+- **API key** (stored like the other secrets, never shown again)
+- **Model**, the provider's model ID. It must support tool (function) calling.
+- **Tool calls per run** (default 40, at most 150)
+
+*Test connection* sends one request with a test tool and says whether the model called it.
+
+On a person's page, *Research with AI → Run in seekr* starts a run: *Research online* (the
+`research_person` prompt, with an optional focus) or *Find contradictions*. The agent uses
+the same tools, rules and limits as an MCP client with a write token: search rate limits,
+the audit log, the public-address checks, and suggestions you review. Its sources read
+`ai:seekr-agent-<model>`. The dialog shows each tool call as it happens and the
+agent's summary at the end; you can close it, the run continues in the background, and you
+can stop it. One run per person at a time, at most 45 minutes. Runs that were going when
+seekr stopped are marked *interrupted*. MCP via Claude Code, Claude Desktop and other
+clients keeps working as before.
+
+The model provider receives what the agent reads: the person's report and the pages and
+lookup results it fetches. Pick a provider you trust with the case, or a local model.
 
 ## Security
 

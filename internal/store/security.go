@@ -244,7 +244,7 @@ func (s *Store) ListServiceHealth(ctx context.Context) ([]ServiceHealth, error) 
 // ownerTables maps record kinds to the table holding their person_id.
 var ownerTables = map[string]string{
 	"item": "items", "account": "accounts", "media": "media", "evidence": "evidence",
-	"membership": "memberships", "monitor": "monitors", "relation": "relations",
+	"membership": "memberships", "monitor": "monitors", "relation": "relations", "agent_run": "agent_runs",
 }
 
 // OwnerPerson returns the person a record belongs to ("" when it has none).

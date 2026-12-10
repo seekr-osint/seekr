@@ -301,4 +301,25 @@ CREATE TABLE profile_suggestions (
 );
 CREATE INDEX profile_suggestions_person ON profile_suggestions(person_id, status);
 `,
+	// v5: research runs of the built-in AI agent (an OpenAI-compatible model).
+	`
+CREATE TABLE agent_runs (
+	id          TEXT PRIMARY KEY,
+	person_id   TEXT REFERENCES people(id) ON DELETE CASCADE,
+	prompt      TEXT NOT NULL,
+	focus       TEXT NOT NULL DEFAULT '',
+	model       TEXT NOT NULL DEFAULT '',
+	status      TEXT NOT NULL DEFAULT 'running',
+	started_by  TEXT NOT NULL DEFAULT '',
+	steps       INTEGER NOT NULL DEFAULT 0,
+	tokens_in   INTEGER NOT NULL DEFAULT 0,
+	tokens_out  INTEGER NOT NULL DEFAULT 0,
+	summary     TEXT NOT NULL DEFAULT '',
+	error       TEXT NOT NULL DEFAULT '',
+	log         TEXT NOT NULL DEFAULT '[]',
+	created_at  TEXT NOT NULL,
+	finished_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX agent_runs_person ON agent_runs(person_id, created_at);
+`,
 }

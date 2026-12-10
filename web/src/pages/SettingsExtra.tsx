@@ -227,6 +227,72 @@ function NotificationsBody({ s }: { s: SettingsT }) {
   );
 }
 
+export const AIAgent = withSettings("Built-in AI agent", (s) => <AIAgentBody s={s} />);
+
+interface AITest {
+  ok: boolean;
+  tool_calling?: boolean;
+  reply?: string;
+  error?: string;
+  latency_ms: number;
+  model: string;
+}
+
+function AIAgentBody({ s }: { s: SettingsT }) {
+  const [result, setResult] = useState<AITest | null>(null);
+  const test = useMutation({
+    mutationFn: () => api.post<AITest>("/ai/test"),
+    onSuccess: setResult,
+    onError: (e) => setResult({ ok: false, error: errorMessage(e), latency_ms: 0, model: "" }),
+  });
+  return (
+    <div className="stack">
+      <p className="muted small">
+        Instead of connecting an AI client over MCP, seekr can run <em>Research with AI</em> itself with any model behind an OpenAI-compatible API (OpenAI, OpenRouter, a
+        local Ollama or LM Studio, and others). It uses the same tools and guardrails as MCP clients: everything it adds is a suggestion for you to review, lookups are
+        rate limited and every tool call is in the audit log. The model must support tool calling.
+      </p>
+      <div className="form-grid">
+        <Field label="API base URL" className="span-all" hint="The part before /chat/completions, e.g. https://api.openai.com/v1 or http://localhost:11434/v1 for Ollama.">
+          <TextSetting k="ai_base_url" s={s} placeholder="https://api.example.com/v1" />
+        </Field>
+        <Field label="API key" hint="Sent as Authorization: Bearer. Leave empty for local servers without a key.">
+          <SecretInput k="ai_api_key" s={s} />
+        </Field>
+        <Field label="Model" hint="The model ID as the API lists it (GET /v1/models).">
+          <TextSetting k="ai_model" s={s} placeholder="provider/model-name" />
+        </Field>
+        <Field label="Tool calls per run" hint="The run stops and summarizes after this many tool calls. Default 40, at most 150.">
+          <TextSetting k="ai_max_steps" s={s} placeholder="40" width={100} type="number" />
+        </Field>
+      </div>
+      <div className="row wrap">
+        <Button loading={test.isPending} disabled={!s.ai_base_url || !s.ai_model} onClick={() => test.mutate()}>
+          Test connection
+        </Button>
+        {result &&
+          (result.ok ? (
+            result.tool_calling ? (
+              <Badge tone="success">Works, and the model calls tools ({(result.latency_ms / 1000).toFixed(1)} s)</Badge>
+            ) : (
+              <Badge tone="warning" title={result.reply}>
+                Connected, but the model did not call the test tool: research will probably not work with it
+              </Badge>
+            )
+          ) : (
+            <Badge tone="danger" title={result.error}>
+              {truncateText(result.error ?? "failed", 160)}
+            </Badge>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+function truncateText(s: string, n: number) {
+  return s.length > n ? s.slice(0, n) + "…" : s;
+}
+
 export const Automation = withSettings("Automation limits", (s) => (
   <div className="stack">
     <p className="muted small">Limits for automatic expansion and AI clients, so one request cannot trigger an unbounded number of lookups against outside services.</p>
