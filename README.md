@@ -95,7 +95,7 @@ for you to review.
 | IP lookup | Geolocation, network owner via RDAP, reverse DNS |
 | Domain & WHOIS | DNS records, RDAP registration, subdomains from certificate transparency, raw WHOIS |
 | GitHub emails | Author addresses from a user's public commits |
-| Search & dorks | Query builder for search operators; run the query here (DuckDuckGo with automatic fallback to Google, Bing, Brave and Mojeek when one is blocked) or open it in Google, Bing, DDG, Yandex, Brave or Mojeek |
+| Search & dorks | Query builder for search operators; run the query here (optional API engines first: SearXNG, Brave Search API, Google Programmable Search; then DuckDuckGo with fallback to Google, Bing, Brave and Mojeek; hits that ignore quoted phrases or `site:` are dropped and the engine counts as failed) or open it in Google, Bing, DDG, Yandex, Brave or Mojeek |
 | Telegram channels | Public channel info and message history, no account needed |
 | Wayback Machine | Archived snapshots of a URL |
 | Temp mail | Disposable inbox (mail.tm) |
@@ -113,6 +113,14 @@ for you to review.
 
 Optional API keys (Settings → Integrations) add Have I Been Pwned and Hunter.io results to
 email lookups and Shodan and Censys results to IP lookups.
+
+Scraped search engines often block automated searches or serve unrelated hits. For reliable
+web search (also for the AI's `web_search`), add an API engine in the same place: your own
+SearXNG instance (with the `json` format enabled), a Brave Search API key, or a Google
+Programmable Search key and engine ID. Configured API engines are tried first. Each search
+reports every engine it tried and why it moved on, and marks the result `reliable: false`
+when no engine gave a trustworthy answer. Searches for a person in a case go through the
+case's proxy; an engine that blocks is skipped for 10 minutes, doubling up to 2 hours.
 
 **Workspace**
 

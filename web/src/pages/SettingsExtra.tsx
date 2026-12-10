@@ -100,6 +100,25 @@ export const Integrations = withSettings("Optional integrations", (s) => (
         <TextSetting k="intelx_host" s={s} placeholder="free.intelx.io" />
       </Field>
     </div>
+    <h4 style={{ margin: "8px 0 0" }}>Web search engines</h4>
+    <p className="muted small">
+      Scraped search engines often block automated searches or serve unrelated results. These engines use an official API, respect quotes and site: filters, and are tried
+      before the scraped ones.
+    </p>
+    <div className="form-grid">
+      <Field label="SearXNG instance" hint={<>Your own instance, with <code>json</code> enabled under <code>search.formats</code>. <ExtLink href="https://docs.searxng.org/">Docs</ExtLink></>}>
+        <TextSetting k="searxng_url" s={s} placeholder="https://searx.example.org" />
+      </Field>
+      <Field label="Brave Search API key" hint={<>Free tier available. <ExtLink href="https://api-dashboard.search.brave.com/">Get a key</ExtLink></>}>
+        <SecretInput k="brave_search_key" s={s} />
+      </Field>
+      <Field label="Google Programmable Search key" hint={<>Custom Search JSON API. <ExtLink href="https://developers.google.com/custom-search/v1/introduction">Get a key</ExtLink></>}>
+        <SecretInput k="google_search_key" s={s} />
+      </Field>
+      <Field label="Google search engine ID (cx)" hint={<>Create an engine that searches the entire web. <ExtLink href="https://programmablesearchengine.google.com/">Control panel</ExtLink></>}>
+        <TextSetting k="google_search_cx" s={s} />
+      </Field>
+    </div>
   </div>
 ));
 

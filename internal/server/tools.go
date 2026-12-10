@@ -85,7 +85,7 @@ func (s *Server) handleToolSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "q is required")
 		return
 	}
-	res, err := s.Search.Run(r.Context(), q)
+	res, err := s.clientsFor(r.Context(), r.URL.Query().Get("person_id")).Search.Run(r.Context(), q)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return

@@ -653,10 +653,19 @@ func mcpTools() []mcpTool {
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.get(ctx, "/tools/github/"+pe(argStr(a, "username"))+"/emails")
 			}},
-		{name: "web_search", title: "Web search", lookup: true, description: "Search the web: DuckDuckGo first, falling back to Google, Bing, Brave and Mojeek when an engine is blocked or finds nothing (each result names its engine). Supports operators like site: and quotes.",
-			schema: obj([]string{"query"}, map[string]any{"query": str("Search query")}),
+		{name: "web_search", title: "Web search", lookup: true,
+			description: "Search the web. Configured API engines (SearXNG, Brave Search API, Google Programmable Search) go first, then DuckDuckGo, Google, Bing, Brave, Mojeek. Supports quotes, OR and site:. " +
+				"Hits that do not contain the quoted phrases or are not on the site: filter are dropped, and an engine that returns only such hits counts as failed. " +
+				"The result names the engine used, whether it was a fallback, and every engine's attempt (ok, no_results, irrelevant, blocked, error, skipped). " +
+				"If reliable is false, an empty result means the search did not work, NOT that nothing exists: say so instead of concluding there is nothing about the person. " +
+				"Pass person_id to search through the proxy of that person's case.",
+			schema: obj([]string{"query"}, map[string]any{"query": str("Search query"), "person_id": str("Optional person the research is for (uses the case's proxy settings)")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
-				return m.get(ctx, "/tools/search?q="+url.QueryEscape(argStr(a, "query")))
+				q := url.Values{"q": {argStr(a, "query")}}
+				if pid := argStr(a, "person_id"); pid != "" {
+					q.Set("person_id", pid)
+				}
+				return m.get(ctx, "/tools/search?"+q.Encode())
 			}},
 		{name: "read_page", title: "Read web page", lookup: true,
 			description: "Fetch a public web page and return its title, meta tags (Open Graph, author, geo), JSON-LD, readable text and links. Use it on web_search results and profile URLs. When the investigator saved a login for the site (X, Instagram, Facebook, LinkedIn …), the page is opened in a browser logged in as that account and the result names the session. Logins are spaced out and have a daily page budget, and are paused after a security check: read only the pages you need, never retry a refused one, and use request_visit instead. Pages read in the last hours come from a cache (cached_at); pass fresh only when you need the current state. Pages that are built by scripts are rendered in a browser automatically. A warning in the result means the content is probably incomplete (for example a login wall). Addresses on the local network are refused.",
@@ -1034,7 +1043,7 @@ var mcpPrompts = []mcpPrompt{
 			return "Research person " + a["person_id"] + " online with seekr and add what you find.\n\n" + focus +
 				"1. Read the current report with get_person_report (and get_case for the purpose other info).\n" +
 				"2. List what is known and the gaps: missing accounts, employer, location, photos, contacts, unconfirmed suggestions.\n" +
-				"3. Start with sources that cost no account: web_search with precise queries (quoted full names with a known city, employer or username; quoted usernames and emails; site: filters for social sites such as site:reddit.com, site:linkedin.com/in, site:github.com, site:x.com, site:instagram.com, site:facebook.com, site:t.me), lookup_sites for people-search, phone book and company sites in the person's country (search them with site: filters), search snippets, wayback_snapshots and the dedicated lookups (scan_username, lookup_email, github_emails, telegram_channel, crypto_transactions).\n" +
+				"3. Start with sources that cost no account: web_search with precise queries (quoted full names with a known city, employer or username; quoted usernames and emails; site: filters for social sites such as site:reddit.com, site:linkedin.com/in, site:github.com, site:x.com, site:instagram.com, site:facebook.com, site:t.me), lookup_sites for people-search, phone book and company sites in the person's country (search them with site: filters), search snippets, wayback_snapshots and the dedicated lookups (scan_username, lookup_email, github_emails, telegram_channel, crypto_transactions). When web_search returns reliable: false, the search did not work (engines blocked or unrelated hits): never conclude from it that nothing exists; retry later, pass person_id so the case proxy is used, or tell the investigator to configure an API search engine.\n" +
 				"4. Open promising results with read_page (pass person_id). Spend logged-in reads (results that name a session) only on pages that need them: a profile, its posts or its followers. Logins have a daily budget and pause after security checks; never retry a refused read.\n" +
 				"5. When a page needs a login seekr does not have, a login is paused or used up, or a page matters enough that a person should look at it, use request_visit with a specific reason instead of guessing. First check list_visits and list_evidence for this person: read pages that were captured since (read_capture) and do not ask again for pending or dismissed ones.\n" +
 				"6. Corroborate before attributing: the same username or name is not the same person. Require at least one independent link (shared email, photo, location plus employer, links between profiles, matching writing). Note conflicts.\n" +

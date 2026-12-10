@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
 )
@@ -69,11 +70,12 @@ func TestSearch(t *testing.T) {
 			<a class="result__snippet">OSINT toolkit</a></div>`)
 	}))
 	defer srv.Close()
-	res, err := (&Search{HTTP: client(), Endpoint: srv.URL}).Run(context.Background(), "seekr")
+	out, err := (&Search{HTTP: client(), Endpoint: srv.URL}).Run(context.Background(), "seekr")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res) != 1 || res[0].URL != "https://github.com/seekr-osint/seekr" || res[0].Snippet != "OSINT toolkit" {
+	res := out.Results
+	if !out.Reliable || out.Fallback || len(res) != 1 || res[0].URL != "https://github.com/seekr-osint/seekr" || res[0].Snippet != "OSINT toolkit" {
 		t.Fatalf("unexpected: %+v", res)
 	}
 }
@@ -198,12 +200,18 @@ func TestSearchFallback(t *testing.T) {
 	})
 	mux.HandleFunc("/bing", func(w http.ResponseWriter, r *http.Request) {
 		bingCalls++
-		if r.URL.Query().Get("q") != "seekr" {
-			t.Errorf("bad bing query %s", r.URL.RawQuery)
-		}
-		io.WriteString(w, `<ol><li class="b_algo"><h2><a href="https://www.bing.com/ck/a?!&&p=x&u=a1aHR0cHM6Ly9naXRodWIuY29tL3NlZWtyLW9zaW50L3NlZWty&ntb=1">seekr on GitHub</a></h2>
-			<div class="b_caption"><p>OSINT   toolkit</p></div></li></ol>`)
+		// Degraded results that ignore the quotes and site: filter.
+		io.WriteString(w, `<ol><li class="b_algo"><h2><a href="https://de.wikipedia.org/wiki/Mathis">Mathis – Wikipedia</a></h2>
+			<div class="b_caption"><p>Mathis ist ein Vorname</p></div></li></ol>`)
 	})
+	mux.HandleFunc("/brave", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("q") != `"Tenkhoff" site:linkedin.com/in` {
+			t.Errorf("bad brave query %s", r.URL.RawQuery)
+		}
+		io.WriteString(w, `<div class="snippet" data-type="web"><a href="https://de.linkedin.com/in/mathis-tenkhoff-123"><div class="title">Mathis Tenkhoff – KIT | LinkedIn</div></a></div>
+			<div class="snippet" data-type="web"><a href="https://www.wikipedia.de/"><div class="title">Wikipedia</div></a></div>`)
+	})
+	mux.HandleFunc("/empty", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `<html></html>`) })
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
@@ -216,27 +224,129 @@ func TestSearchFallback(t *testing.T) {
 			e.Endpoint = srv.URL + "/google"
 		case "Bing":
 			e.Endpoint = srv.URL + "/bing"
+		case "Brave":
+			e.Endpoint = srv.URL + "/brave"
 		default:
 			e.Endpoint = srv.URL + "/missing"
 		}
 	}
 	s := &Search{HTTP: client(), Engines: engines}
 	for i := 0; i < 2; i++ {
-		res, err := s.Run(context.Background(), "seekr")
+		out, err := s.Run(context.Background(), `"Tenkhoff" site:linkedin.com/in`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(res) != 1 || res[0].Engine != "Bing" || res[0].URL != "https://github.com/seekr-osint/seekr" || res[0].Snippet != "OSINT toolkit" {
-			t.Fatalf("unexpected: %+v", res)
+		if !out.Reliable || !out.Fallback || out.Engine != "Brave" || len(out.Results) != 1 ||
+			out.Results[0].URL != "https://de.linkedin.com/in/mathis-tenkhoff-123" {
+			t.Fatalf("unexpected: %+v", out)
+		}
+		st := map[string]string{}
+		for _, a := range out.Attempts {
+			st[a.Engine] = a.Status
+		}
+		if st["Bing"] != AttemptIrrelevant || st["Mojeek"] != AttemptSkipped || st["DuckDuckGo"] == AttemptOK {
+			t.Errorf("attempts: %+v", out.Attempts)
+		}
+		if i == 0 && (st["DuckDuckGo"] != AttemptBlocked || !strings.Contains(out.Attempts[0].Error, "bot detection")) {
+			t.Errorf("first DuckDuckGo attempt should be reported as blocked: %+v", out.Attempts[0])
+		}
+		if i == 1 && st["DuckDuckGo"] != AttemptSkipped {
+			t.Errorf("DuckDuckGo should be skipped while cooling down: %+v", out.Attempts)
 		}
 	}
 	if ddgCalls != 1 || bingCalls != 2 {
 		t.Errorf("blocked engine should be skipped during cooldown: ddg=%d bing=%d", ddgCalls, bingCalls)
 	}
 
-	all := &Search{HTTP: client(), Engines: []*SearchEngine{engines[0], engines[1]}}
-	if _, err := all.Run(context.Background(), "seekr"); err == nil || !strings.Contains(err.Error(), "all search engines failed") {
-		t.Errorf("expected combined error, got %v", err)
+	// Only blocked and irrelevant engines: empty and marked unreliable.
+	bad := &Search{HTTP: client(), Engines: []*SearchEngine{engines[0], engines[1], engines[2]}}
+	out, err := bad.Run(context.Background(), `"Tenkhoff"`)
+	if err != nil || out.Reliable || len(out.Results) != 0 || !strings.Contains(out.Note, "NOT mean") {
+		t.Errorf("expected unreliable empty result, got %+v %v", out, err)
+	}
+	// An engine that answered with no hits is a trustworthy empty result.
+	empty := DefaultSearchEngines()[4]
+	empty.Endpoint = srv.URL + "/empty"
+	out, err = (&Search{HTTP: client(), Engines: []*SearchEngine{engines[1], empty}}).Run(context.Background(), "x")
+	if err != nil || !out.Reliable || len(out.Results) != 0 {
+		t.Errorf("expected reliable empty result, got %+v %v", out, err)
+	}
+}
+
+func TestSearchCooldownBackoff(t *testing.T) {
+	s := &Search{HTTP: client(), Engines: []*SearchEngine{}, Cooldown: time.Minute, MaxCooldown: 3 * time.Minute}
+	s.init()
+	for _, want := range []time.Duration{time.Minute, 2 * time.Minute, 3 * time.Minute, 3 * time.Minute} {
+		s.markBlocked("x")
+		if got := time.Until(s.coolingUntil("x")); got > want || got < want-5*time.Second {
+			t.Errorf("cooldown %v, want %v", got, want)
+		}
+	}
+	s.markOK("x")
+	if !s.coolingUntil("x").IsZero() {
+		t.Error("success should clear the cooldown")
+	}
+}
+
+func TestSearchAPIEngines(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/searx/search", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("format") != "json" {
+			t.Errorf("format: %s", r.URL.RawQuery)
+		}
+		io.WriteString(w, `{"results":[{"title":"Jane Doe","url":"https://example.com/jane","content":"About Jane Doe"}]}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	keys := SearchKeys{SearXNG: srv.URL + "/searx/", BraveKey: "k", GoogleKey: "g", GoogleCX: "cx"}
+	if n := len(APISearchEngines(keys)); n != 3 {
+		t.Fatalf("expected 3 API engines, got %d", n)
+	}
+	blocked := DefaultSearchEngines()[0]
+	blocked.Endpoint = srv.URL + "/missing"
+	s := &Search{HTTP: client(), Engines: []*SearchEngine{blocked}, Keys: func(context.Context) SearchKeys { return SearchKeys{SearXNG: keys.SearXNG} }}
+	out, err := s.Run(context.Background(), `"Jane Doe"`)
+	if err != nil || out.Engine != "SearXNG" || out.Fallback || len(out.Results) != 1 || out.Attempts[1].Status != AttemptSkipped {
+		t.Fatalf("unexpected: %+v %v", out, err)
+	}
+	b, err := parseBraveAPI([]byte(`{"web":{"results":[{"title":"<strong>Jane</strong> Doe","url":"https://x.com/jane","description":"Hi &amp; <strong>bye</strong>"}]}}`))
+	if err != nil || len(b) != 1 || b[0].Title != "Jane Doe" || b[0].Snippet != "Hi & bye" {
+		t.Errorf("brave api: %+v %v", b, err)
+	}
+	g, err := parseGoogleAPI([]byte(`{"items":[{"title":"Jane","link":"https://x.com/j","snippet":"s"}]}`))
+	if err != nil || len(g) != 1 || g[0].URL != "https://x.com/j" {
+		t.Errorf("google api: %+v %v", g, err)
+	}
+}
+
+func TestSearchRelevance(t *testing.T) {
+	hit := func(title, u, snippet string) SearchResult {
+		return SearchResult{Title: title, URL: u, Snippet: snippet}
+	}
+	cases := []struct {
+		query string
+		r     SearchResult
+		want  bool
+	}{
+		{`"Mathis Tenkhoff"`, hit("Mathis – Vorname", "https://www.vorname.com/name,Mathis.html", "Bedeutung des Namens Mathis"), false},
+		{`"Mathis Tenkhoff"`, hit("Profile", "https://github.com/mathis-tenkhoff", ""), true},
+		{`"Mathis Tenkhoff"`, hit("Profile", "https://x.com/mathistenkhoff", ""), true},
+		{`"Tenkhoff" site:linkedin.com/in`, hit("Wikipedia", "https://www.wikipedia.de/", "Tenkhoff"), false},
+		{`"Tenkhoff" site:linkedin.com/in`, hit("Mathis Tenkhoff", "https://de.linkedin.com/company/x", ""), false},
+		{`"Tenkhoff" site:linkedin.com/in`, hit("Mathis Tenkhoff | LinkedIn", "https://de.linkedin.com/in/abc", ""), true},
+		{`"Tenkhoff" site:instagram.com OR site:x.com OR site:facebook.com`, hit("E-Zigaretten kaufen", "https://shop.example/", ""), false},
+		{`"Tenkhoff" site:instagram.com OR site:x.com OR site:facebook.com`, hit("Tenkhoff (@t)", "https://www.instagram.com/t/", ""), true},
+		{`"Mathis Tenkhoff" OR "M. Tenkhoff" Schule OR Universität`, hit("M. Tenkhoff, Universität", "https://kit.edu/p", ""), true},
+		{`Mathis Tenkhoff KIT Karlsruhe`, hit("Karlsruhe – Wikipedia", "https://de.wikipedia.org/wiki/Karlsruhe", ""), false},
+		{`Mathis Tenkhoff KIT Karlsruhe`, hit("Mathis at KIT", "https://kit.edu/m", ""), true},
+		{`"Jürgen Müller"`, hit("Jurgen Muller", "https://e.com", ""), true},
+		{`"Straße"`, hit("Strasse 1", "https://e.com", ""), true},
+		{`filetype:pdf`, hit("anything", "https://e.com/a.pdf", ""), true},
+	}
+	for _, c := range cases {
+		if got := ParseSearchQuery(c.query).Relevant(c.r); got != c.want {
+			t.Errorf("%s / %s: got %v, want %v", c.query, c.r.URL, got, c.want)
+		}
 	}
 }
 

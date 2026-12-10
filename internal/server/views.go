@@ -230,6 +230,8 @@ var settingKeys = map[string]bool{
 	// optional integrations
 	"hibp_key": true, "hunter_key": true, "shodan_key": true, "censys_id": true,
 	"censys_secret": true, "intelx_key": true, "intelx_host": true, "opencorporates_token": true,
+	// web search engines
+	"searxng_url": true, "brave_search_key": true, "google_search_key": true, "google_search_cx": true,
 	// automation limits
 	"mcp_lookups_per_minute": true, "transform_max_depth": true, "transform_max_lookups": true,
 	// site lists
@@ -240,7 +242,7 @@ var settingKeys = map[string]bool{
 var secretSettings = map[string]bool{
 	"github_token": true, "smtp_password": true, "hibp_key": true, "hunter_key": true,
 	"shodan_key": true, "censys_secret": true, "intelx_key": true, "opencorporates_token": true,
-	"webhook_url": true,
+	"webhook_url": true, "brave_search_key": true, "google_search_key": true,
 }
 
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {

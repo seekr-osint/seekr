@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { enc } from "../../lib/api";
-import { Button, CopyButton, Empty, ExtLink, Field } from "../../components/ui";
+import { Alert, Badge, Button, CopyButton, Empty, ExtLink, Field } from "../../components/ui";
 import { ToolPage, ToolResult, useLookup } from "../../components/tool";
 
 interface Hit {
@@ -8,6 +8,46 @@ interface Hit {
   url: string;
   snippet: string;
   engine?: string;
+}
+
+interface Attempt {
+  engine: string;
+  status: "ok" | "no_results" | "irrelevant" | "blocked" | "error" | "skipped";
+  results?: number;
+  relevant?: number;
+  error?: string;
+}
+
+interface SearchResponse {
+  query: string;
+  results: Hit[];
+  engine?: string;
+  fallback: boolean;
+  reliable: boolean;
+  note?: string;
+  attempts: Attempt[];
+}
+
+const STATUS_TONE: Record<Attempt["status"], "success" | "warning" | "danger" | undefined> = {
+  ok: "success",
+  no_results: undefined,
+  irrelevant: "warning",
+  blocked: "danger",
+  error: "danger",
+  skipped: undefined,
+};
+
+function Attempts({ attempts }: { attempts: Attempt[] }) {
+  return (
+    <div className="row wrap">
+      <span className="muted small">Engines:</span>
+      {attempts.map((a) => (
+        <Badge key={a.engine} tone={STATUS_TONE[a.status]} title={[a.status.replace("_", " "), a.results ? `${a.relevant ?? 0}/${a.results} relevant` : "", a.error].filter(Boolean).join(" · ")}>
+          {a.engine}: {a.status.replace("_", " ")}
+        </Badge>
+      ))}
+    </div>
+  );
 }
 
 interface Dork {
@@ -61,11 +101,11 @@ export default function SearchTool() {
   const [d, setD] = useState<Dork>(EMPTY);
   const [input, setInput] = useState("");
   const query = useMemo(() => build(d, base), [d, base]);
-  const q = useLookup<Hit[]>("search", input, (v) => `/tools/search?q=${enc(v)}`);
+  const q = useLookup<SearchResponse>("search", input, (v) => `/tools/search?q=${enc(v)}`);
   const set = (k: keyof Dork) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
 
   return (
-    <ToolPage title="Search & dorks" description="Build a query with search operators, then open it in a search engine or run it here (DuckDuckGo, falling back to Google, Bing, Brave and Mojeek if an engine is blocked).">
+    <ToolPage title="Search & dorks" description="Build a query with search operators, then open it in a search engine or run it here. Engines are tried in turn (API engines from Settings first, then DuckDuckGo, Google, Bing, Brave, Mojeek); hits without your quoted phrases or outside your site: filter are dropped.">
       <div className="card card-body stack">
         <Field label="Search terms">
           <input className="input" value={base} onChange={(e) => setBase(e.target.value)} placeholder="Words to look for" autoFocus />
@@ -129,28 +169,41 @@ export default function SearchTool() {
         </div>
       </div>
       <ToolResult q={q}>
-        {(hits) =>
-          hits.length === 0 ? (
-            <div className="card">
-              <Empty title="No results">No engine found anything. Some engines support fewer operators than Google; try opening the query in Google.</Empty>
-            </div>
-          ) : (
-            <div className="card">
-              {hits[0]?.engine && <div className="list-item faint small">Results from {hits[0].engine}</div>}
-              {hits.map((h) => (
-                <div key={h.url} className="list-item" style={{ alignItems: "flex-start" }}>
-                  <div className="grow stack-sm" style={{ gap: 2 }}>
-                    <ExtLink href={h.url}>
-                      <strong>{h.title}</strong>
-                    </ExtLink>
-                    <span className="faint small break">{h.url}</span>
-                    {h.snippet && <span className="small muted">{h.snippet}</span>}
-                  </div>
+        {(r) => {
+          const hits = r.results;
+          return (
+            <div className="stack">
+              {!r.reliable && <Alert tone="warning">{r.note}</Alert>}
+              {r.reliable && r.note && hits.length > 0 && <Alert>{r.note}</Alert>}
+              <Attempts attempts={r.attempts} />
+              {hits.length === 0 ? (
+                <div className="card">
+                  <Empty title={r.reliable ? "No results" : "Search did not work"}>
+                    {r.reliable ? "No engine found anything. Some engines support fewer operators than Google; try opening the query in Google." : "Open the query in a search engine yourself, or set up an API engine in Settings."}
+                  </Empty>
                 </div>
-              ))}
+              ) : (
+                <div className="card">
+                  <div className="list-item faint small">
+                    Results from {r.engine}
+                    {r.fallback && " (fallback)"}
+                  </div>
+                  {hits.map((h) => (
+                    <div key={h.url} className="list-item" style={{ alignItems: "flex-start" }}>
+                      <div className="grow stack-sm" style={{ gap: 2 }}>
+                        <ExtLink href={h.url}>
+                          <strong>{h.title}</strong>
+                        </ExtLink>
+                        <span className="faint small break">{h.url}</span>
+                        {h.snippet && <span className="small muted">{h.snippet}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          )
-        }
+          );
+        }}
       </ToolResult>
     </ToolPage>
   );

@@ -93,7 +93,6 @@ func New(st *store.Store, cfg config.Config, version string, frontend fs.FS) (*S
 		Log:      slog.Default(),
 		HTTP:     hc,
 		Net:      &netintel.Client{HTTP: hc},
-		Search:   &tools.Search{HTTP: hc},
 		Telegram: &tools.Telegram{HTTP: hc},
 		Wayback:  &tools.Wayback{HTTP: hc},
 		TempMail: &tools.TempMail{HTTP: hc},
@@ -105,6 +104,7 @@ func New(st *store.Store, cfg config.Config, version string, frontend fs.FS) (*S
 		s.SiteListsDir = filepath.Join(dir, "sitelists")
 		s.BrowserProfilesDir = filepath.Join(dir, "browser-profiles")
 	}
+	s.Search = s.newSearch(hc)
 	s.loadCustomServices()
 	return s, nil
 }
@@ -169,6 +169,18 @@ func (s *Server) scanner() *accounts.Scanner {
 
 func (s *Server) githubToken(ctx context.Context) string {
 	return s.Store.GetSetting(ctx, "github_token", "")
+}
+
+// newSearch returns a web search over hc that uses the API engines
+// configured in the settings.
+func (s *Server) newSearch(hc *httpx.Client) *tools.Search {
+	return &tools.Search{HTTP: hc, Keys: s.searchKeys}
+}
+
+func (s *Server) searchKeys(ctx context.Context) tools.SearchKeys {
+	get := func(k string) string { return strings.TrimSpace(s.Store.GetSetting(ctx, k, "")) }
+	return tools.SearchKeys{SearXNG: get("searxng_url"), BraveKey: get("brave_search_key"),
+		GoogleKey: get("google_search_key"), GoogleCX: get("google_search_cx")}
 }
 
 func (s *Server) emailLookup(ctx context.Context) *email.Lookup {

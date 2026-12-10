@@ -49,7 +49,7 @@ func (s *Server) clientsForProxy(proxy string) *clientSet {
 	}
 	cs := &clientSet{
 		HTTP: hc, Net: &netintel.Client{HTTP: hc},
-		Telegram: &tools.Telegram{HTTP: hc}, Wayback: &tools.Wayback{HTTP: hc}, Search: &tools.Search{HTTP: hc},
+		Telegram: &tools.Telegram{HTTP: hc}, Wayback: &tools.Wayback{HTTP: hc}, Search: s.newSearch(hc),
 	}
 	if s.proxyClients == nil {
 		s.proxyClients = map[string]*clientSet{}

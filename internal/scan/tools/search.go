@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,18 +26,65 @@ type SearchResult struct {
 	Engine  string `json:"engine,omitempty"`
 }
 
+// Attempt statuses reported in SearchAttempt.Status.
+const (
+	AttemptOK         = "ok"         // relevant results returned
+	AttemptNoResults  = "no_results" // the engine answered and found nothing
+	AttemptIrrelevant = "irrelevant" // results, but none matched the query's phrases or site: filters
+	AttemptBlocked    = "blocked"    // bot check, consent wall or rate limit
+	AttemptError      = "error"      // network error, bad key, unexpected status
+	AttemptSkipped    = "skipped"    // not tried: cooling down after a block, or an earlier engine answered
+)
+
+// SearchAttempt reports what one engine did for a query.
+type SearchAttempt struct {
+	Engine   string `json:"engine"`
+	Status   string `json:"status"`
+	Results  int    `json:"results,omitempty"`  // hits the engine returned
+	Relevant int    `json:"relevant,omitempty"` // hits that passed the relevance check
+	Error    string `json:"error,omitempty"`
+}
+
+// SearchResponse is the outcome of Search.Run.
+type SearchResponse struct {
+	Query   string         `json:"query"`
+	Results []SearchResult `json:"results"`
+	// Engine produced Results; empty when nothing relevant was found.
+	Engine string `json:"engine,omitempty"`
+	// Fallback is true when Engine is not the first engine in the chain.
+	Fallback bool `json:"fallback"`
+	// Reliable is false when no engine gave a trustworthy answer: every
+	// engine was blocked, failed or returned only irrelevant hits. An empty,
+	// unreliable result does not mean that nothing exists.
+	Reliable bool            `json:"reliable"`
+	Note     string          `json:"note,omitempty"`
+	Attempts []SearchAttempt `json:"attempts"`
+}
+
 // ErrSearchBlocked is returned by an engine that answered with a bot check,
 // a consent wall or a rate limit instead of results.
-var ErrSearchBlocked = errors.New("search engine blocked the request")
+var ErrSearchBlocked = errors.New("refused (likely bot detection)")
 
-// SearchEngine scrapes one search engine's HTML results (no API keys).
+// SearchKeys configures the optional API-based engines. Each one is used
+// only when its fields are set.
+type SearchKeys struct {
+	SearXNG   string // base URL of a SearXNG instance with the JSON format enabled
+	BraveKey  string // Brave Search API subscription token
+	GoogleKey string // Google Programmable Search (Custom Search JSON API) key
+	GoogleCX  string // Programmable Search engine ID
+}
+
+// SearchEngine is one search backend.
 type SearchEngine struct {
 	Name string
 	// Endpoint overrides the engine's default URL (used by tests).
 	Endpoint string
-	request  func(ctx context.Context, endpoint, query string) (*http.Request, error)
-	parse    func(body []byte) ([]SearchResult, error)
-	base     string
+	// API engines use an official API, respect operators and are never
+	// put in cooldown for a bad key.
+	API     bool
+	request func(ctx context.Context, endpoint, query string) (*http.Request, error)
+	parse   func(body []byte) ([]SearchResult, error)
+	base    string
 }
 
 func (e *SearchEngine) endpoint() string {
@@ -45,34 +94,65 @@ func (e *SearchEngine) endpoint() string {
 	return e.base
 }
 
-// DefaultSearchEngines returns the engines tried in order: DuckDuckGo first,
-// then Google, Bing, Brave, Mojeek and DuckDuckGo Lite.
+// DefaultSearchEngines returns the scraped engines tried in order:
+// DuckDuckGo, Google, Bing, Brave, Mojeek and DuckDuckGo Lite.
 func DefaultSearchEngines() []*SearchEngine {
 	return []*SearchEngine{
 		{Name: "DuckDuckGo", base: "https://html.duckduckgo.com/html/", request: ddgRequest, parse: parseDDG},
-		{Name: "Google", base: "https://www.google.com/search", request: getRequest("q", url.Values{"hl": {"en"}, "num": {"20"}, "gbv": {"1"}}), parse: parseGoogle},
-		{Name: "Bing", base: "https://www.bing.com/search", request: getRequest("q", url.Values{"setlang": {"en"}}), parse: parseBing},
-		{Name: "Brave", base: "https://search.brave.com/search", request: getRequest("q", url.Values{"source": {"web"}}), parse: parseBrave},
-		{Name: "Mojeek", base: "https://www.mojeek.com/search", request: getRequest("q", nil), parse: parseMojeek},
+		{Name: "Google", base: "https://www.google.com/search", request: getRequest("q", url.Values{"hl": {"en"}, "num": {"20"}, "gbv": {"1"}}, nil), parse: parseGoogle},
+		{Name: "Bing", base: "https://www.bing.com/search", request: getRequest("q", url.Values{"setlang": {"en"}}, nil), parse: parseBing},
+		{Name: "Brave", base: "https://search.brave.com/search", request: getRequest("q", url.Values{"source": {"web"}}, nil), parse: parseBrave},
+		{Name: "Mojeek", base: "https://www.mojeek.com/search", request: getRequest("q", nil, nil), parse: parseMojeek},
 		{Name: "DuckDuckGo Lite", base: "https://lite.duckduckgo.com/lite/", request: ddgRequest, parse: parseDDGLite},
 	}
 }
 
-// Search runs a web search, falling back to the next engine when one is
-// blocked, fails or finds nothing. Engines that blocked a request are skipped
-// for Cooldown.
+// APISearchEngines returns the API-based engines that keys configures, in
+// the order they are tried: SearXNG, Brave Search API, Google Programmable
+// Search.
+func APISearchEngines(k SearchKeys) []*SearchEngine {
+	var out []*SearchEngine
+	if base := strings.TrimRight(strings.TrimSpace(k.SearXNG), "/"); base != "" {
+		out = append(out, &SearchEngine{Name: "SearXNG", API: true, base: base + "/search",
+			request: getRequest("q", url.Values{"format": {"json"}}, map[string]string{"Accept": "application/json"}), parse: parseSearXNG})
+	}
+	if k.BraveKey != "" {
+		out = append(out, &SearchEngine{Name: "Brave API", API: true, base: "https://api.search.brave.com/res/v1/web/search",
+			request: getRequest("q", url.Values{"count": {"20"}}, map[string]string{"Accept": "application/json", "X-Subscription-Token": k.BraveKey}), parse: parseBraveAPI})
+	}
+	if k.GoogleKey != "" && k.GoogleCX != "" {
+		out = append(out, &SearchEngine{Name: "Google API", API: true, base: "https://www.googleapis.com/customsearch/v1",
+			request: getRequest("q", url.Values{"key": {k.GoogleKey}, "cx": {k.GoogleCX}, "num": {"10"}}, map[string]string{"Accept": "application/json"}), parse: parseGoogleAPI})
+	}
+	return out
+}
+
+// Search runs a web search. API engines (when configured) go first, then the
+// scraped engines. It moves on when an engine is blocked, fails, finds
+// nothing, or returns only hits that do not match the query's quoted phrases
+// or site: filters. An engine that blocked a request is skipped for Cooldown,
+// doubling on each further block up to MaxCooldown.
 type Search struct {
 	HTTP *httpx.Client
-	// Engines are tried in order; nil means DefaultSearchEngines.
+	// Engines are the scraped engines; nil means DefaultSearchEngines.
 	Engines []*SearchEngine
-	// Endpoint, if set, replaces the first engine's URL (kept for tests).
+	// Keys returns the API keys to use; may be nil.
+	Keys func(ctx context.Context) SearchKeys
+	// Endpoint, if set, replaces the first scraped engine's URL (for tests).
 	Endpoint string
-	// Cooldown is how long a blocked engine is skipped (default 10 minutes).
-	Cooldown time.Duration
+	// Cooldown after the first block (default 10 minutes); MaxCooldown caps
+	// the doubling (default 2 hours).
+	Cooldown    time.Duration
+	MaxCooldown time.Duration
 
 	once    sync.Once
 	mu      sync.Mutex
-	blocked map[string]time.Time
+	blocked map[string]cooldown
+}
+
+type cooldown struct {
+	until   time.Time
+	strikes int
 }
 
 func (s *Search) init() {
@@ -86,68 +166,129 @@ func (s *Search) init() {
 		if s.Cooldown == 0 {
 			s.Cooldown = 10 * time.Minute
 		}
-		s.blocked = map[string]time.Time{}
+		if s.MaxCooldown == 0 {
+			s.MaxCooldown = 2 * time.Hour
+		}
+		s.blocked = map[string]cooldown{}
 	})
 }
 
-func (s *Search) isBlocked(name string) bool {
+// coolingUntil returns when name's cooldown ends, or the zero time.
+func (s *Search) coolingUntil(name string) time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	until, ok := s.blocked[name]
-	if ok && time.Now().After(until) {
-		delete(s.blocked, name)
-		return false
+	if c, ok := s.blocked[name]; ok && time.Now().Before(c.until) {
+		return c.until
 	}
-	return ok
+	return time.Time{}
 }
 
 func (s *Search) markBlocked(name string) {
 	s.mu.Lock()
-	s.blocked[name] = time.Now().Add(s.Cooldown)
+	defer s.mu.Unlock()
+	c := s.blocked[name]
+	d := s.Cooldown << min(c.strikes, 10)
+	if d > s.MaxCooldown || d <= 0 {
+		d = s.MaxCooldown
+	}
+	s.blocked[name] = cooldown{until: time.Now().Add(d), strikes: c.strikes + 1}
+}
+
+func (s *Search) markOK(name string) {
+	s.mu.Lock()
+	delete(s.blocked, name)
 	s.mu.Unlock()
 }
 
-// Run performs a web search.
-func (s *Search) Run(ctx context.Context, query string) ([]SearchResult, error) {
+// Run performs a web search. It returns an error only when ctx ends; engine
+// failures are reported in the response's Attempts.
+func (s *Search) Run(ctx context.Context, query string) (*SearchResponse, error) {
 	s.init()
-	engines := make([]*SearchEngine, 0, len(s.Engines))
-	var cooling []*SearchEngine
-	for _, e := range s.Engines {
-		if s.isBlocked(e.Name) {
-			cooling = append(cooling, e)
+	var engines []*SearchEngine
+	if s.Keys != nil {
+		engines = APISearchEngines(s.Keys(ctx))
+	}
+	engines = append(engines, s.Engines...)
+	pq := ParseSearchQuery(query)
+	resp := &SearchResponse{Query: query, Results: []SearchResult{}}
+
+	type slot struct {
+		e     *SearchEngine
+		until time.Time
+	}
+	ready, cooling := []slot{}, []slot{}
+	for _, e := range engines {
+		if until := s.coolingUntil(e.Name); !until.IsZero() {
+			cooling = append(cooling, slot{e, until})
 		} else {
-			engines = append(engines, e)
+			ready = append(ready, slot{e, time.Time{}})
 		}
 	}
-	// Engines in cooldown are a last resort rather than never tried.
-	engines = append(engines, cooling...)
-
-	var errs []string
-	answered := false
-	for _, e := range engines {
-		if ctx.Err() != nil {
-			break
-		}
-		res, err := s.runEngine(ctx, e, query)
-		if err != nil {
-			if errors.Is(err, ErrSearchBlocked) {
-				s.markBlocked(e.Name)
+	// Engines in cooldown are a last resort, tried only if nothing else answered.
+	order := append(ready, cooling...)
+	attempts := make([]SearchAttempt, len(order))
+	answeredEmpty := false
+	done := false
+	for i, sl := range order {
+		a := &attempts[i]
+		a.Engine = sl.e.Name
+		if done {
+			a.Status = AttemptSkipped
+			if !sl.until.IsZero() {
+				a.Error = "cooling down after a block until " + sl.until.Format(time.RFC3339)
 			}
-			errs = append(errs, e.Name+": "+err.Error())
 			continue
 		}
-		answered = true
-		if len(res) > 0 {
-			return res, nil
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		res, err := s.runEngine(ctx, sl.e, query)
+		switch {
+		case errors.Is(err, ErrSearchBlocked):
+			s.markBlocked(sl.e.Name)
+			a.Status, a.Error = AttemptBlocked, err.Error()
+			continue
+		case err != nil:
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			a.Status, a.Error = AttemptError, err.Error()
+			continue
+		}
+		s.markOK(sl.e.Name)
+		a.Results = len(res)
+		if len(res) == 0 {
+			a.Status = AttemptNoResults
+			answeredEmpty = true
+			continue
+		}
+		rel := pq.Filter(res)
+		a.Relevant = len(rel)
+		if len(rel) == 0 {
+			a.Status = AttemptIrrelevant
+			a.Error = "no hit contains " + pq.Describe()
+			continue
+		}
+		a.Status = AttemptOK
+		resp.Results, resp.Engine, resp.Reliable = rel, sl.e.Name, true
+		resp.Fallback = sl.e != engines[0]
+		if len(rel) < len(res) {
+			resp.Note = fmt.Sprintf("%d of %d hits from %s were dropped because they do not contain %s.", len(res)-len(rel), len(res), sl.e.Name, pq.Describe())
+		}
+		done = true
+	}
+	resp.Attempts = attempts
+	if !done {
+		if answeredEmpty {
+			// An engine answered with no hits at all: a real empty result.
+			resp.Reliable = true
+			resp.Note = "No results. Engines that answered found nothing; others are listed in attempts."
+		} else {
+			resp.Note = "No trustworthy answer: every engine was blocked, failed or returned only unrelated hits. " +
+				"This does NOT mean that nothing exists; try again later, set a proxy, or configure an API engine (SearXNG, Brave Search API or Google Programmable Search) in Settings."
 		}
 	}
-	if answered {
-		return []SearchResult{}, nil
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return nil, fmt.Errorf("all search engines failed (%s)", strings.Join(errs, "; "))
+	return resp, nil
 }
 
 func (s *Search) runEngine(ctx context.Context, e *SearchEngine, query string) ([]SearchResult, error) {
@@ -160,14 +301,18 @@ func (s *Search) runEngine(ctx context.Context, e *SearchEngine, query string) (
 		return nil, err
 	}
 	switch {
-	case resp.StatusCode == 429 || resp.StatusCode == 403 || resp.StatusCode == 202:
-		return nil, fmt.Errorf("%w (HTTP %d)", ErrSearchBlocked, resp.StatusCode)
+	case e.API && (resp.StatusCode == 401 || resp.StatusCode == 403):
+		return nil, fmt.Errorf("API key rejected (HTTP %d)", resp.StatusCode)
+	case resp.StatusCode == 429:
+		return nil, fmt.Errorf("%w: rate limited (HTTP 429)", ErrSearchBlocked)
+	case !e.API && (resp.StatusCode == 202 || resp.StatusCode == 403 || resp.StatusCode == 503):
+		return nil, fmt.Errorf("%w: HTTP %d", ErrSearchBlocked, resp.StatusCode)
 	case resp.StatusCode != 200:
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("unexpected HTTP %d", resp.StatusCode)
 	}
 	if u, err := url.Parse(resp.FinalURL); err == nil &&
 		(strings.Contains(u.Path, "/sorry") || strings.HasPrefix(u.Host, "consent.")) {
-		return nil, fmt.Errorf("%w (bot check)", ErrSearchBlocked)
+		return nil, fmt.Errorf("%w: redirected to a bot check", ErrSearchBlocked)
 	}
 	res, err := e.parse(resp.Body)
 	if err != nil {
@@ -214,7 +359,7 @@ func ddgRequest(ctx context.Context, ep, query string) (*http.Request, error) {
 	return req, nil
 }
 
-func getRequest(param string, extra url.Values) func(context.Context, string, string) (*http.Request, error) {
+func getRequest(param string, extra url.Values, headers map[string]string) func(context.Context, string, string) (*http.Request, error) {
 	return func(ctx context.Context, ep, query string) (*http.Request, error) {
 		u, err := url.Parse(ep)
 		if err != nil {
@@ -232,6 +377,9 @@ func getRequest(param string, extra url.Values) func(context.Context, string, st
 		}
 		req.Header.Set("Accept", "text/html,application/xhtml+xml")
 		req.Header.Set("Accept-Language", "en-US,en;q=0.8")
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
 		return req, nil
 	}
 }
@@ -254,7 +402,7 @@ func parseDDG(body []byte) ([]SearchResult, error) {
 		})
 	})
 	if len(out) == 0 && (bytes.Contains(body, []byte("anomaly")) || bytes.Contains(body, []byte("challenge-form"))) {
-		return nil, ErrSearchBlocked
+		return nil, fmt.Errorf("%w: bot check page", ErrSearchBlocked)
 	}
 	return out, nil
 }
@@ -281,7 +429,7 @@ func parseDDGLite(body []byte) ([]SearchResult, error) {
 		out = append(out, r)
 	})
 	if len(out) == 0 && (bytes.Contains(body, []byte("anomaly")) || bytes.Contains(body, []byte("challenge-form"))) {
-		return nil, ErrSearchBlocked
+		return nil, fmt.Errorf("%w: bot check page", ErrSearchBlocked)
 	}
 	return out, nil
 }
@@ -339,7 +487,7 @@ func parseGoogle(body []byte) ([]SearchResult, error) {
 	})
 	if len(out) == 0 && (bytes.Contains(body, []byte("unusual traffic")) || bytes.Contains(body, []byte("captcha")) ||
 		bytes.Contains(body, []byte("enablejs")) || bytes.Contains(body, []byte("consent.google"))) {
-		return nil, ErrSearchBlocked
+		return nil, fmt.Errorf("%w: bot check page", ErrSearchBlocked)
 	}
 	return out, nil
 }
@@ -359,7 +507,7 @@ func parseBing(body []byte) ([]SearchResult, error) {
 		out = append(out, SearchResult{Title: a.Text(), URL: unwrapBing(a.AttrOr("href", "")), Snippet: snippet})
 	})
 	if len(out) == 0 && (bytes.Contains(body, []byte("b_captcha")) || bytes.Contains(body, []byte("challenge"))) {
-		return nil, ErrSearchBlocked
+		return nil, fmt.Errorf("%w: bot check page", ErrSearchBlocked)
 	}
 	return out, nil
 }
@@ -397,7 +545,7 @@ func parseBrave(body []byte) ([]SearchResult, error) {
 		out = append(out, SearchResult{Title: title, URL: a.AttrOr("href", ""), Snippet: snippet})
 	})
 	if len(out) == 0 && (bytes.Contains(body, []byte("captcha")) || bytes.Contains(body, []byte("rate limit"))) {
-		return nil, ErrSearchBlocked
+		return nil, fmt.Errorf("%w: bot check page", ErrSearchBlocked)
 	}
 	return out, nil
 }
@@ -416,7 +564,62 @@ func parseMojeek(body []byte) ([]SearchResult, error) {
 		out = append(out, SearchResult{Title: a.Text(), URL: a.AttrOr("href", ""), Snippet: s.Find("p.s").First().Text()})
 	})
 	if len(out) == 0 && (bytes.Contains(body, []byte("automated queries")) || bytes.Contains(body, []byte("captcha"))) {
-		return nil, ErrSearchBlocked
+		return nil, fmt.Errorf("%w: bot check page", ErrSearchBlocked)
 	}
 	return out, nil
+}
+
+func parseSearXNG(body []byte) ([]SearchResult, error) {
+	var r struct {
+		Results []struct{ Title, URL, Content string } `json:"results"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return nil, fmt.Errorf("not JSON; enable the json format in the instance's settings.yml (%v)", err)
+	}
+	out := make([]SearchResult, 0, len(r.Results))
+	for _, x := range r.Results {
+		out = append(out, SearchResult{Title: x.Title, URL: x.URL, Snippet: x.Content})
+	}
+	return out, nil
+}
+
+func parseBraveAPI(body []byte) ([]SearchResult, error) {
+	var r struct {
+		Web struct {
+			Results []struct{ Title, URL, Description string } `json:"results"`
+		} `json:"web"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return nil, err
+	}
+	out := make([]SearchResult, 0, len(r.Web.Results))
+	for _, x := range r.Web.Results {
+		out = append(out, SearchResult{Title: stripTags(x.Title), URL: x.URL, Snippet: stripTags(x.Description)})
+	}
+	return out, nil
+}
+
+func parseGoogleAPI(body []byte) ([]SearchResult, error) {
+	var r struct {
+		Items []struct{ Title, Link, Snippet string } `json:"items"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return nil, err
+	}
+	out := make([]SearchResult, 0, len(r.Items))
+	for _, x := range r.Items {
+		out = append(out, SearchResult{Title: x.Title, URL: x.Link, Snippet: x.Snippet})
+	}
+	return out, nil
+}
+
+func stripTags(s string) string {
+	if !strings.Contains(s, "<") {
+		return html.UnescapeString(s)
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(s))
+	if err != nil {
+		return s
+	}
+	return doc.Text()
 }
