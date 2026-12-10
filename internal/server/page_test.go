@@ -131,3 +131,37 @@ func TestMCPPromptEndpoint(t *testing.T) {
 		t.Fatalf("unknown: %d", code)
 	}
 }
+
+// A bot wall in front of a lookup site is reported, so the AI does not
+// retry and uses search results or a visit request instead.
+func TestReadPageReportsBotWall(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`<html><head><title>Just a moment...</title></head><body><h1>Checking your browser before accessing the site.</h1>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script></body></html>`))
+	}))
+	defer ts.Close()
+	AllowPrivatePages = true
+	defer func() { AllowPrivatePages = false }()
+	e := newEnv(t, nil)
+	var page struct {
+		Warning string `json:"warning"`
+	}
+	if code := e.do("GET", "/api/tools/page?render=http&url="+url.QueryEscape(ts.URL), nil, &page); code != 200 {
+		t.Fatalf("status %d", code)
+	}
+	if !strings.Contains(page.Warning, "blocked this automated visit") || !strings.Contains(page.Warning, "request_visit") {
+		t.Fatalf("warning: %q", page.Warning)
+	}
+
+	var tok map[string]any
+	e.do("POST", "/api/tokens", map[string]any{"name": "claude", "scope": "read"}, &tok)
+	ai := tok["secret"].(string)
+	e.mcp(ai, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+		"params": map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]any{"name": "Claude"}}})
+	text, isErr := mcpText(t, e.mcp(ai, toolCall(2, "lookup_sites", map[string]any{"country": "de", "category": "name"})))
+	if isErr || !strings.Contains(text, "dasoertliche.de") || strings.Contains(text, "whitepages") {
+		t.Fatalf("lookup_sites: %s", text)
+	}
+}

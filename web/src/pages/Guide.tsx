@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import guide from "../lib/guide.json";
-import { Empty } from "../components/ui";
+import { api, errorMessage } from "../lib/api";
+import { Alert, Empty, Loading } from "../components/ui";
 
 interface Entry {
   country: string;
@@ -35,9 +36,10 @@ const CATEGORIES: Record<string, string> = {
   domain: "Domain",
 };
 
-const entries = guide as Entry[];
-
 export default function Guide() {
+  // The list lives on the server, where AI clients read it too (lookup_sites).
+  const sites = useQuery({ queryKey: ["guide"], queryFn: () => api.get<Entry[]>("/guide"), staleTime: Infinity });
+  const entries = sites.data ?? [];
   const [country, setCountry] = useState("");
   const [category, setCategory] = useState("");
   const [q, setQ] = useState("");
@@ -49,7 +51,7 @@ export default function Guide() {
           (!category || e.category === category) &&
           (!q || `${e.name} ${e.description} ${e.url}`.toLowerCase().includes(q.toLowerCase())),
       ),
-    [country, category, q],
+    [entries, country, category, q],
   );
   const byCategory = Object.keys(CATEGORIES)
     .map((c) => ({ c, list: shown.filter((e) => e.category === c) }))
@@ -60,7 +62,7 @@ export default function Guide() {
       <div className="page-header">
         <div>
           <h1>Guide</h1>
-          <p className="subtitle">External lookup services by country and by what you are searching with. Many are paid or need an account.</p>
+          <p className="subtitle">External lookup services by country and by what you are searching with. Many are paid or need an account. AI clients can use them too (lookup_sites), through search results or by asking you to open one.</p>
         </div>
       </div>
       <div className="stack-sm" style={{ marginBottom: 20 }}>
@@ -89,7 +91,11 @@ export default function Guide() {
           ))}
         </div>
       </div>
-      {byCategory.length === 0 ? (
+      {sites.isError ? (
+        <Alert tone="danger">{errorMessage(sites.error)}</Alert>
+      ) : sites.isPending ? (
+        <Loading />
+      ) : byCategory.length === 0 ? (
         <Empty title="No services match" />
       ) : (
         <div className="stack">

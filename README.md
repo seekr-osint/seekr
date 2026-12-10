@@ -305,7 +305,10 @@ expand an identifier, summarize a case, find contradictions, draft a report).
 (`get_person_report`), searches the web with targeted queries (`web_search`, with `site:`
 filters for social networks), reads the promising pages (`read_page`) and the dedicated
 lookups, and adds what it can corroborate as suggestions with source URLs, plus a note on
-what it searched and ruled out. Profile fields it finds (birthday, nationality, aliases…) appear
+what it searched and ruled out. It also uses the lookup sites from the Guide (`lookup_sites`) for the person's
+country. Many of those sites block automated visitors, and seekr does not try to get past
+that: the AI finds their pages through search results (`site:` queries), and when `read_page`
+reports a bot check, it asks you to open the site instead (`request_visit`). Profile fields it finds (birthday, nationality, aliases…) appear
 under *Suggested profile fields* on the person's Overview: nothing is written to the profile
 until you accept it. Pages that need JavaScript or a login (X, Instagram,
 Facebook, LinkedIn) return little; the client relies on search results and public pages for

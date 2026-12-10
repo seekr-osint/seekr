@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/seekr-osint/seekr/internal/guide"
 	"github.com/seekr-osint/seekr/internal/report"
 	"github.com/seekr-osint/seekr/internal/scan/accounts"
 	"github.com/seekr-osint/seekr/internal/scan/phone"
@@ -166,6 +167,13 @@ func safeFilename(s string) string {
 		return "person"
 	}
 	return b.String()
+}
+
+// handleGuide lists the Guide's lookup sites, optionally for one country
+// and kind of input.
+func (s *Server) handleGuide(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	writeJSON(w, http.StatusOK, guide.Sites(q.Get("country"), q.Get("category")))
 }
 
 func (s *Server) handleTags(w http.ResponseWriter, r *http.Request) {

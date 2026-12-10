@@ -539,9 +539,13 @@ var (
 
 var challengeText = []string{"unusual activity", "suspicious activity", "automated behavior", "automated activity", "rate limit exceeded",
 	"confirm it's you", "confirm it\u2019s you", "verify you're human", "verify you are human", "are you a robot", "help us confirm",
-	"temporarily blocked", "temporarily restricted", "your account has been locked", "your account has been suspended", "too many requests"}
+	"temporarily blocked", "temporarily restricted", "your account has been locked", "your account has been suspended", "too many requests",
+	// Bot walls (Cloudflare, Akamai, PerimeterX, DataDome) in front of directory and people-search sites.
+	"checking your browser", "checking if the site connection is secure", "enable javascript and cookies to continue",
+	"attention required!", "press & hold", "access to this page has been denied", "please verify you are a human"}
 
-var challengeHTML = []string{"g-recaptcha", "h-captcha", "hcaptcha.com/", "arkoselabs.com", "funcaptcha", "challenges.cloudflare.com"}
+var challengeHTML = []string{"g-recaptcha", "h-captcha", "hcaptcha.com/", "arkoselabs.com", "funcaptcha", "challenges.cloudflare.com",
+	"captcha-delivery.com", "px-captcha", "_cf_chl_opt"}
 
 // detectChallenge reports why a logged-in page looks like a security check
 // or a rate limit, with how long to pause the login; "" if it does not.

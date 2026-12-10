@@ -356,6 +356,11 @@ func (s *Server) readPage(ctx context.Context, target, personID string, maxChars
 		}
 	} else if site := siteForHost(u.Hostname()); site != nil && (loginWall(site.Domain, p.FinalURL) || len(strings.TrimSpace(p.Text)) < 200) {
 		p.Warning = site.Name + " shows little without a login. An admin can add one in Settings → Site logins, or ask the investigator to open the page (request_visit)."
+	} else if reason, _ := detectChallenge(u.Hostname(), p.Status, p.FinalURL, string(html), p.Text); reason != "" || (p.Status == 403 && len(strings.TrimSpace(p.Text)) < 2500) {
+		// Many people-search and directory sites put a bot wall in front of
+		// automated visitors. seekr does not try to get past it.
+		p.Warning = "The site blocked this automated visit (" + firstNonEmpty(reason, "403 Forbidden") + "). Do not retry. Look for its pages in search results instead (web_search with site:" +
+			strings.TrimPrefix(u.Hostname(), "www.") + " and the name, phone or address), or ask the investigator to open it in their own browser (request_visit)."
 	}
 	if p.Warning == "" && p.Status < 400 {
 		s.pages.put(key, p)

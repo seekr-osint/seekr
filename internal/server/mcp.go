@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/seekr-osint/seekr/internal/guide"
 	"github.com/seekr-osint/seekr/internal/report"
 	"github.com/seekr-osint/seekr/internal/store"
 )
@@ -401,6 +402,20 @@ func mcpTools() []mcpTool {
 					}
 				}
 				return m.get(ctx, "/visits?"+q.Encode())
+			}},
+		{name: "lookup_sites", title: "Lookup sites (Guide)",
+			description: "The investigator's Guide: people-search sites, phone books, address, company, vehicle, IP and domain lookup sites, by country. Use them for the country the person lives in. Many of them block automated visits with bot checks, so: first web_search with site:<domain> and the name, phone or address in quotes (search engines index their result pages), then read_page on the result pages. If read_page reports a block, do not retry: ask the investigator to search the site themselves with request_visit, giving the site's URL and what to search for.",
+			schema: obj(nil, map[string]any{
+				"country":  enumStr("Country (worldwide sites are always included)", "us", "uk", "ca", "au", "de", "fr", "it", "se", "ru"),
+				"category": enumStr("What you have to search with", guide.Categories...)}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				q := url.Values{}
+				for _, k := range []string{"country", "category"} {
+					if v := argStr(a, k); v != "" {
+						q.Set(k, v)
+					}
+				}
+				return m.get(ctx, "/guide?"+q.Encode())
 			}},
 		{name: "list_evidence", title: "List captured pages",
 			description: "Captured pages (evidence) of a person or a case, newest first, with evidence_id, URL, title, who captured it and when. A case's list includes captures of its people, such as pages the investigator saved with the browser extension. Read one with read_capture.",
@@ -1020,7 +1035,7 @@ var mcpPrompts = []mcpPrompt{
 			return "Research person " + a["person_id"] + " online with seekr and add what you find.\n\n" + focus +
 				"1. Read the current report with get_person_report (and get_case for the purpose and legal basis of any case they are in; stay within it).\n" +
 				"2. List what is known and the gaps: missing accounts, employer, location, photos, contacts, unconfirmed suggestions.\n" +
-				"3. Start with sources that cost no account: web_search with precise queries (quoted full names with a known city, employer or username; quoted usernames and emails; site: filters for social sites such as site:reddit.com, site:linkedin.com/in, site:github.com, site:x.com, site:instagram.com, site:facebook.com, site:t.me), search snippets, wayback_snapshots and the dedicated lookups (scan_username, lookup_email, github_emails, telegram_channel, crypto_transactions).\n" +
+				"3. Start with sources that cost no account: web_search with precise queries (quoted full names with a known city, employer or username; quoted usernames and emails; site: filters for social sites such as site:reddit.com, site:linkedin.com/in, site:github.com, site:x.com, site:instagram.com, site:facebook.com, site:t.me), lookup_sites for people-search, phone book and company sites in the person's country (search them with site: filters), search snippets, wayback_snapshots and the dedicated lookups (scan_username, lookup_email, github_emails, telegram_channel, crypto_transactions).\n" +
 				"4. Open promising results with read_page (pass person_id). Spend logged-in reads (results that name a session) only on pages that need them: a profile, its posts or its followers. Logins have a daily budget and pause after security checks; never retry a refused read.\n" +
 				"5. When a page needs a login seekr does not have, a login is paused or used up, or a page matters enough that a person should look at it, use request_visit with a specific reason instead of guessing. First check list_visits and list_evidence for this person: read pages that were captured since (read_capture) and do not ask again for pending or dismissed ones.\n" +
 				"6. Corroborate before attributing: the same username or name is not the same person. Require at least one independent link (shared email, photo, location plus employer, links between profiles, matching writing). Note conflicts.\n" +

@@ -263,6 +263,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Post("/profile-suggestions/{sid}/reject", s.handleDecideProfileSuggestion(false))
 	})
 	r.Get("/tags", s.handleTags)
+	r.Get("/guide", s.handleGuide)
 
 	r.Route("/items/{id}", func(r chi.Router) {
 		r.Use(s.ownerAccess("item"))
