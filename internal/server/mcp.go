@@ -1041,7 +1041,7 @@ var mcpPrompts = []mcpPrompt{
 				focus = "Focus on: " + a["focus"] + "\n\n"
 			}
 			return "Research person " + a["person_id"] + " online with seekr and add what you find.\n\n" + focus +
-				"1. Read the current report with get_person_report (and get_case for the purpose other info).\n" +
+				"1. Read the current report with get_person_report.\n" +
 				"2. List what is known and the gaps: missing accounts, employer, location, photos, contacts, unconfirmed suggestions.\n" +
 				"3. Start with sources that cost no account: web_search with precise queries (quoted full names with a known city, employer or username; quoted usernames and emails; site: filters for social sites such as site:reddit.com, site:linkedin.com/in, site:github.com, site:x.com, site:instagram.com, site:facebook.com, site:t.me), lookup_sites for people-search, phone book and company sites in the person's country (search them with site: filters), search snippets, wayback_snapshots and the dedicated lookups (scan_username, lookup_email, github_emails, telegram_channel, crypto_transactions). When web_search returns reliable: false, the search did not work (engines blocked or unrelated hits): never conclude from it that nothing exists; retry later, pass person_id so the case proxy is used, or tell the investigator to configure an API search engine.\n" +
 				"4. Open promising results with read_page (pass person_id). Spend logged-in reads (results that name a session) only on pages that need them: a profile, its posts or its followers. Logins have a daily budget and pause after security checks; never retry a refused read.\n" +
