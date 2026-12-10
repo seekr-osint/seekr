@@ -537,25 +537,6 @@ var allowedImageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "
 
 const maxImage = 20 << 20
 
-// fetchImage downloads an image URL.
-func (s *Server) fetchImage(ctx context.Context, u string) ([]byte, string, error) {
-	if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
-		return nil, "", fmt.Errorf("only http(s) URLs are supported")
-	}
-	resp, err := s.HTTP.Get(ctx, u, map[string]string{"Accept": "image/*"})
-	if err != nil {
-		return nil, "", err
-	}
-	if resp.StatusCode != 200 {
-		return nil, "", fmt.Errorf("image URL returned HTTP %d", resp.StatusCode)
-	}
-	mime := http.DetectContentType(resp.Body)
-	if !allowedImageTypes[mime] {
-		return nil, "", fmt.Errorf("unsupported image type %s", mime)
-	}
-	return resp.Body, mime, nil
-}
-
 func (s *Server) handleSaveAccountAvatar(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	a, err := s.Store.GetAccount(ctx, urlParam(r, "id"))
@@ -567,19 +548,19 @@ func (s *Server) handleSaveAccountAvatar(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "account has no profile picture")
 		return
 	}
-	data, mime, err := s.fetchImage(ctx, a.AvatarURL)
+	data, mime, err := s.fetchImage(ctx, s.clientsFor(ctx, a.PersonID).HTTP, a.AvatarURL)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	m := store.MediaInfo{PersonID: a.PersonID, Mime: mime, Caption: fmt.Sprintf("Profile picture on %s (%s)", a.Service, a.Username), Source: a.URL}
-	if err := s.Store.CreateMedia(ctx, &m, data); err != nil {
+	caption := fmt.Sprintf("Profile picture on %s (%s)", a.Service, a.Username)
+	res, err := s.saveImage(ctx, a.PersonID, data, mime, imageSighting{ImageURL: a.AvatarURL, PageURL: a.URL, Caption: caption}, caption, a.URL)
+	if err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
-	s.analyzeMedia(ctx, m.ID, data)
-	s.setAvatarIfMissing(ctx, a.PersonID, m.ID)
-	writeJSON(w, http.StatusCreated, m)
+	s.setAvatarIfMissing(ctx, a.PersonID, res.ID)
+	writeJSON(w, savedStatus(res), res)
 }
 
 func (s *Server) setAvatarIfMissing(ctx context.Context, personID, mediaID string) {
@@ -770,6 +751,7 @@ func (s *Server) handleUploadMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	var data []byte
 	var mime, caption, source string
+	var seen imageSighting
 	setAvatar := r.URL.Query().Get("avatar") == "1"
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		r.Body = http.MaxBytesReader(w, r.Body, maxImage+1<<20)
@@ -786,40 +768,48 @@ func (s *Server) handleUploadMedia(w http.ResponseWriter, r *http.Request) {
 		}
 		mime = http.DetectContentType(data)
 		caption, source = r.FormValue("caption"), r.FormValue("source")
+		if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
+			seen = imageSighting{PageURL: source, Caption: caption}
+		}
 	} else {
 		var body struct {
 			URL     string `json:"url"`
 			Caption string `json:"caption"`
+			// PageURL is the page the image was found on.
+			PageURL string `json:"page_url"`
+			// By names who saved it (such as ai:<client>).
+			By string `json:"by"`
 		}
 		if !readJSON(w, r, &body) {
 			return
 		}
 		var err error
-		data, mime, err = s.fetchImage(ctx, strings.TrimSpace(body.URL))
+		body.URL = strings.TrimSpace(body.URL)
+		data, mime, err = s.fetchImage(ctx, s.clientsFor(ctx, personID).HTTP, body.URL)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		caption, source = body.Caption, body.URL
+		seen = imageSighting{ImageURL: body.URL, PageURL: strings.TrimSpace(body.PageURL), Caption: body.Caption, By: body.By}
 	}
 	if !allowedImageTypes[mime] {
 		writeError(w, http.StatusBadRequest, "only PNG, JPEG, GIF and WebP images are supported")
 		return
 	}
-	m := store.MediaInfo{PersonID: personID, Mime: mime, Caption: caption, Source: source}
-	if err := s.Store.CreateMedia(ctx, &m, data); err != nil {
+	res, err := s.saveImage(ctx, personID, data, mime, seen, caption, source)
+	if err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
-	s.analyzeMedia(ctx, m.ID, data)
 	if setAvatar {
 		p, _ := s.Store.GetPerson(ctx, personID)
-		p.AvatarID = m.ID
+		p.AvatarID = res.ID
 		s.Store.UpdatePerson(ctx, &p)
 	} else {
-		s.setAvatarIfMissing(ctx, personID, m.ID)
+		s.setAvatarIfMissing(ctx, personID, res.ID)
 	}
-	writeJSON(w, http.StatusCreated, m)
+	writeJSON(w, savedStatus(res), res)
 }
 
 func (s *Server) handleGetMedia(w http.ResponseWriter, r *http.Request) {

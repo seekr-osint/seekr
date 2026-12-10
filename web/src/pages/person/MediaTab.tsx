@@ -5,7 +5,7 @@ import { useExternalTools } from "../tools/ExternalTool";
 import type { ExternalRun } from "../../lib/types";
 import { Image, Link as LinkIcon, ScanEye, Star, Terminal, Trash, Upload } from "lucide-react";
 import { api, enc, errorMessage, mediaUrl } from "../../lib/api";
-import type { MediaInfo, PersonDetail, SimilarImage } from "../../lib/types";
+import type { MediaInfo, PersonDetail, SavedImage, SimilarImage } from "../../lib/types";
 import { KV } from "../../components/results";
 import { MiniMap } from "../../components/MiniMap";
 import { bytes, formatDateTime } from "../../lib/format";
@@ -22,16 +22,19 @@ export function MediaTab({ person }: { person: PersonDetail }) {
 
   const upload = useMutation({
     mutationFn: async (files: File[]) => {
+      let dups = 0;
       for (const f of files) {
         const fd = new FormData();
         fd.append("file", f);
         fd.append("caption", f.name.replace(/\.[^.]+$/, ""));
-        await api.post(`/people/${enc(person.id)}/media`, fd);
+        const r = await api.post<SavedImage>(`/people/${enc(person.id)}/media`, fd);
+        if (r.duplicate) dups++;
       }
+      return { total: files.length, dups };
     },
-    onSuccess: () => {
+    onSuccess: ({ total, dups }) => {
       refresh();
-      toast("Uploaded");
+      toast(dups === 0 ? "Uploaded" : dups === total ? "Already saved (same picture)" : `Uploaded; ${dups} already saved`);
     },
     onError: (e) => {
       refresh();
@@ -84,6 +87,9 @@ export function MediaTab({ person }: { person: PersonDetail }) {
                 <span className="truncate grow" style={{ flex: 1 }} title={m.caption}>
                   {m.caption || <span className="faint">No caption</span>}
                 </span>
+                {(m.meta?.seen_at?.length ?? 0) > 1 && (
+                  <Badge title={`Found in ${m.meta.seen_at!.length} places`}>{m.meta.seen_at!.length}×</Badge>
+                )}
                 {person.avatar_id === m.id && (
                   <Badge tone="accent" title="Profile picture">
                     <Star size={11} />
@@ -106,9 +112,10 @@ function UrlDialog({ personId, onClose }: { personId: string; onClose: () => voi
   const refresh = useRefreshPerson(personId);
   const toast = useToast();
   const add = useMutation({
-    mutationFn: () => api.post(`/people/${enc(personId)}/media`, { url, caption }),
-    onSuccess: () => {
+    mutationFn: () => api.post<SavedImage>(`/people/${enc(personId)}/media`, { url, caption }),
+    onSuccess: (r) => {
       refresh();
+      if (r.duplicate) toast(r.replaced ? "Same picture already saved; kept this larger copy" : "Same picture already saved");
       onClose();
     },
     onError: (e) => toast(errorMessage(e), true),
@@ -184,6 +191,7 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
             </>
           )}
         </div>
+        <Sightings media={media} />
         <MediaAnalysis media={media} personId={person.id} />
         <div className="row">
           <Button icon={<Star />} disabled={isAvatar} loading={savePerson.isPending} onClick={() => savePerson.mutate({ ...core, avatar_id: media.id })}>
@@ -210,6 +218,28 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
   );
 }
 
+/** Where the picture was found. The same picture is stored once per person. */
+function Sightings({ media }: { media: MediaInfo }) {
+  const seen = media.meta?.seen_at ?? [];
+  if (seen.length === 0) return null;
+  return (
+    <div className="stack-sm">
+      <h3>Found on {seen.length === 1 ? "1 page" : `${seen.length} pages`}</h3>
+      {seen.length > 1 && <p className="small muted">The same picture appears in several places, which links these sources.</p>}
+      {seen.map((s, i) => (
+        <div key={i} className="row wrap small">
+          {s.page_url ? <ExtLink href={s.page_url}>{s.page_url}</ExtLink> : s.image_url && <ExtLink href={s.image_url}>{s.image_url}</ExtLink>}
+          {s.caption && <span className="muted">{s.caption}</span>}
+          <span className="faint">
+            {formatDateTime(s.at)}
+            {s.by ? ` · ${s.by}` : ""}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const REVERSE: [string, string][] = [
   ["Google Lens", "https://lens.google.com/uploadbyurl?url="],
   ["Bing", "https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:"],
@@ -224,7 +254,9 @@ function MediaAnalysis({ media, personId }: { media: MediaInfo; personId: string
   const analyze = useMutation({ mutationFn: () => api.post(`/media/${enc(media.id)}/analyze`), onSuccess: () => { refresh(); similar.refetch(); } });
   const exif = media.meta?.exif ?? {};
   const gps = media.meta?.gps;
-  const publicSource = /^https?:\/\//.test(media.source);
+  // Reverse image search needs the image itself, not the page it was on.
+  const imageUrl = media.meta?.seen_at?.find((s) => s.image_url)?.image_url || media.source;
+  const publicSource = /^https?:\/\//.test(imageUrl);
   const rows: [string, React.ReactNode][] = [
     ["Size", media.meta?.width ? `${media.meta.width} × ${media.meta.height}` : ""],
     ["Camera", [exif.make, exif.model].filter(Boolean).join(" ")],
@@ -271,7 +303,7 @@ function MediaAnalysis({ media, personId }: { media: MediaInfo; personId: string
         <span className="muted">Reverse image search:</span>
         {publicSource
           ? REVERSE.map(([n, u]) => (
-              <ExtLink key={n} href={u + encodeURIComponent(media.source)}>
+              <ExtLink key={n} href={u + encodeURIComponent(imageUrl)}>
                 {n}
               </ExtLink>
             ))

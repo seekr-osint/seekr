@@ -266,6 +266,10 @@ func (s *Server) analyzeMedia(ctx context.Context, id string, data []byte) (imag
 	if meta.GPS != nil {
 		m["gps"] = meta.GPS
 	}
+	// Keep where the picture was found; that is not part of the analysis.
+	if old, _, err := s.Store.GetMedia(ctx, id); err == nil && old.Meta["seen_at"] != nil {
+		m["seen_at"] = old.Meta["seen_at"]
+	}
 	s.Store.SetMediaAnalysis(ctx, id, m, hash)
 	return meta, hash
 }
@@ -323,7 +327,7 @@ func (s *Server) handleToolImage(w http.ResponseWriter, r *http.Request) {
 		}
 		src = strings.TrimSpace(body.URL)
 		var err error
-		data, _, err = s.fetchImage(r.Context(), src)
+		data, _, err = s.fetchImage(r.Context(), s.HTTP, src)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return

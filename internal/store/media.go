@@ -133,3 +133,15 @@ func (s *Store) GeotaggedMedia(ctx context.Context) ([]MediaInfo, error) {
 	}
 	return out, rows.Err()
 }
+
+// ReplaceMediaData swaps an image's bytes for another version of the same
+// picture (such as a larger copy), keeping its id, caption and links.
+func (s *Store) ReplaceMediaData(ctx context.Context, id, mime string, data []byte) error {
+	sum := sha256.Sum256(data)
+	return affected(s.db.ExecContext(ctx, `UPDATE media SET data=?, mime=?, sha256=? WHERE id=?`, data, mime, hex.EncodeToString(sum[:]), id))
+}
+
+// SetMediaMeta replaces an image's metadata.
+func (s *Store) SetMediaMeta(ctx context.Context, id string, meta JSONMap) error {
+	return affected(s.db.ExecContext(ctx, `UPDATE media SET meta=? WHERE id=?`, meta, id))
+}

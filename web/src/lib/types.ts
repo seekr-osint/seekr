@@ -122,8 +122,29 @@ export interface MediaInfo {
   caption: string;
   source: string;
   created_at: string;
-  meta: { width?: number; height?: number; exif?: Record<string, string>; gps?: { latitude: number; longitude: number; altitude?: number } };
+  meta: {
+    width?: number;
+    height?: number;
+    exif?: Record<string, string>;
+    gps?: { latitude: number; longitude: number; altitude?: number };
+    /** Every place the picture was found; the same picture is stored once. */
+    seen_at?: ImageSighting[];
+  };
   phash: string;
+}
+
+export interface ImageSighting {
+  image_url?: string;
+  page_url?: string;
+  caption?: string;
+  by?: string;
+  at: string;
+}
+
+/** Result of saving an image: duplicate when the person already had the picture. */
+export interface SavedImage extends MediaInfo {
+  duplicate?: boolean;
+  replaced?: boolean;
 }
 
 export interface ProfileSuggestion {

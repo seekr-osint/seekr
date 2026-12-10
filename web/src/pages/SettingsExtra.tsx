@@ -90,13 +90,21 @@ function SearchLimit({ prefix, engine, s }: { prefix: string; engine: string; s:
   const qc = useQueryClient();
   return (
     <div className="stack-sm">
-      <div className="row">
-        <input className="input" style={{ width: 110 }} type="number" min={0} placeholder="No limit" value={limit} onChange={(e) => setLimit(e.target.value)} />
-        <span className="muted small">searches per</span>
-        <select className="select" value={period} onChange={(e) => setPeriod(e.target.value)}>
-          <option value="day">day</option>
-          <option value="week">week (Mon–Sun)</option>
-          <option value="month">month</option>
+      <div className="row wrap">
+        <input
+          className="input"
+          style={{ width: 90, flex: "none" }}
+          type="number"
+          min={0}
+          placeholder="No limit"
+          aria-label="Searches"
+          value={limit}
+          onChange={(e) => setLimit(e.target.value)}
+        />
+        <select className="select" style={{ width: "auto", flex: "none" }} aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)}>
+          <option value="day">per day</option>
+          <option value="week">per week</option>
+          <option value="month">per month</option>
         </select>
         <Button
           disabled={limit === curLimit && period === curPeriod}
@@ -159,7 +167,7 @@ export const Integrations = withSettings("Optional integrations", (s) => (
       <Field label="Brave Search API key" hint={<>Free tier available. <ExtLink href="https://api-dashboard.search.brave.com/">Get a key</ExtLink></>}>
         <SecretInput k="brave_search_key" s={s} />
       </Field>
-      <Field label="Brave Search API limit" hint="When reached, searches skip Brave and use the other engines until the period ends. Every request counts. Empty or 0 = no limit.">
+      <Field label="Brave Search API limit" hint="When reached, searches skip Brave and use the other engines until the period ends. Weeks run Monday to Sunday. Every request counts. Empty or 0 = no limit.">
         <SearchLimit prefix="brave_search" engine="Brave API" s={s} />
       </Field>
       <Field label="Google Programmable Search key" hint={<>Custom Search JSON API. Closed to new customers; Google shuts it down on 2027-01-01. <ExtLink href="https://developers.google.com/custom-search/v1/introduction">Get a key</ExtLink></>}>

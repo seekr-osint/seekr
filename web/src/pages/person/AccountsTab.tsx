@@ -4,7 +4,7 @@ import { Bell, Camera, Check, History, ImagePlus, Plus, RefreshCw, ScanSearch, T
 import { useNavigate } from "react-router-dom";
 import { api, enc, errorMessage } from "../../lib/api";
 import { SourcePicker } from "../../components/sources";
-import type { Account, AccountSnapshot, AccountStatus, PersonDetail, ScanResult } from "../../lib/types";
+import type { Account, AccountSnapshot, AccountStatus, PersonDetail, ScanResult, SavedImage } from "../../lib/types";
 import { fieldLabel, formatDateTime, formatField, relativeTime } from "../../lib/format";
 import { Alert, Avatar, Badge, Button, Dialog, Empty, ExtLink, Field, Loading, Segmented, useConfirm, useToast } from "../../components/ui";
 import { useRefreshPerson } from "./PersonPage";
@@ -156,10 +156,10 @@ function AccountCard({ account: a, personId }: { account: Account; personId: str
     onError: onErr,
   });
   const saveAvatar = useMutation({
-    mutationFn: () => api.post(`/accounts/${enc(a.id)}/save-avatar`),
-    onSuccess: () => {
+    mutationFn: () => api.post<SavedImage>(`/accounts/${enc(a.id)}/save-avatar`),
+    onSuccess: (r) => {
       refresh();
-      toast("Picture saved to media");
+      toast(r.duplicate ? (r.replaced ? "Same picture already saved; kept this larger copy" : "Same picture already saved; added this account to where it was found") : "Picture saved to media");
     },
     onError: onErr,
   });

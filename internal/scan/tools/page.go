@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -32,6 +33,9 @@ type Page struct {
 	Text      string     `json:"text"`
 	Truncated bool       `json:"truncated"`
 	Links     []PageLink `json:"links,omitempty"`
+	// Images are the page's preview image (og:image) and content images,
+	// for save_image. Icons, logos and tracking pixels are left out.
+	Images []PageImage `json:"images,omitempty"`
 	// Rendered is set when the page was loaded in a headless browser.
 	Rendered bool `json:"rendered,omitempty"`
 	// Session names the saved site login the page was read with.
@@ -42,6 +46,17 @@ type Page struct {
 	CachedAt string `json:"cached_at,omitempty"`
 }
 
+// PageImage is an image on a page.
+type PageImage struct {
+	URL     string `json:"url"`
+	Alt     string `json:"alt,omitempty"`
+	Caption string `json:"caption,omitempty"` // the enclosing figure's caption
+	// Source is "meta" for og:image / twitter:image, else "img".
+	Source string `json:"source"`
+	Width  int    `json:"width,omitempty"` // from the HTML attributes, when given
+	Height int    `json:"height,omitempty"`
+}
+
 // PageLink is a link on a page.
 type PageLink struct {
 	Text string `json:"text,omitempty"`
@@ -50,6 +65,7 @@ type PageLink struct {
 
 const (
 	maxPageLinks  = 150
+	maxPageImages = 40
 	maxJSONLD     = 3
 	maxJSONLDSize = 4000
 )
@@ -160,6 +176,8 @@ func readHTML(p *Page, body []byte, maxChars int) {
 		p.Links = append(p.Links, PageLink{Text: clipString(strings.Join(strings.Fields(s.Text()), " "), 120), URL: abs})
 	})
 
+	p.Images = pageImages(doc, base)
+
 	doc.Find("script, style, noscript, svg, template, iframe, canvas, form, button, select, nav").Remove()
 	root := doc.Find("main, article, [role=main]").First()
 	if root.Length() == 0 || len(strings.TrimSpace(root.Text())) < 200 {
@@ -229,4 +247,84 @@ func clip(s string, n int) (string, bool) {
 func clipString(s string, n int) string {
 	out, _ := clip(s, n)
 	return out
+}
+
+// junkImage matches image URLs that are page chrome rather than content.
+var junkImage = regexp.MustCompile(`(?i)(^|[/_.-])(logo|icon|favicon|sprite|emoji|spacer|pixel|blank|badge|loader|spinner|placeholder|flag)s?([/_.-]|$)|\.svg(\?|$)|/(ads?|tracking|beacon)/`)
+
+func pageImages(doc *goquery.Document, base *url.URL) []PageImage {
+	var out []PageImage
+	seen := map[string]bool{}
+	add := func(raw string, img PageImage) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" || strings.HasPrefix(raw, "data:") || len(out) >= maxPageImages {
+			return
+		}
+		u, err := url.Parse(raw)
+		if err != nil {
+			return
+		}
+		if base != nil {
+			u = base.ResolveReference(u)
+		}
+		if u.Scheme != "http" && u.Scheme != "https" {
+			return
+		}
+		u.Fragment = ""
+		abs := u.String()
+		if seen[abs] || junkImage.MatchString(u.Path) {
+			return
+		}
+		// Tracking pixels and icons are tiny.
+		if (img.Width > 0 && img.Width < 48) || (img.Height > 0 && img.Height < 48) {
+			return
+		}
+		seen[abs] = true
+		img.URL = abs
+		out = append(out, img)
+	}
+	for _, k := range []string{"og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src"} {
+		doc.Find(`meta[property="` + k + `"], meta[name="` + k + `"]`).Each(func(_ int, s *goquery.Selection) {
+			add(s.AttrOr("content", ""), PageImage{Source: "meta", Alt: s.Parent().Find(`meta[property="og:image:alt"]`).AttrOr("content", "")})
+		})
+	}
+	doc.Find("img").Each(func(_ int, s *goquery.Selection) {
+		src := largestSrc(s.AttrOr("srcset", s.AttrOr("data-srcset", "")))
+		if src == "" {
+			for _, a := range []string{"data-src", "data-original", "data-lazy-src", "data-delayed-url", "src"} {
+				if v := strings.TrimSpace(s.AttrOr(a, "")); v != "" && !strings.HasPrefix(v, "data:") {
+					src = v
+					break
+				}
+			}
+		}
+		w, _ := strconv.Atoi(strings.TrimSuffix(s.AttrOr("width", ""), "px"))
+		h, _ := strconv.Atoi(strings.TrimSuffix(s.AttrOr("height", ""), "px"))
+		caption := strings.Join(strings.Fields(s.Closest("figure").Find("figcaption").First().Text()), " ")
+		add(src, PageImage{Source: "img", Alt: clipString(strings.TrimSpace(s.AttrOr("alt", "")), 200), Caption: clipString(caption, 300), Width: w, Height: h})
+	})
+	return out
+}
+
+// largestSrc returns the widest candidate of a srcset.
+func largestSrc(srcset string) string {
+	best, bestW := "", -1.0
+	for _, c := range strings.Split(srcset, ",") {
+		f := strings.Fields(strings.TrimSpace(c))
+		if len(f) == 0 {
+			continue
+		}
+		w := 0.0
+		if len(f) > 1 {
+			d := strings.TrimRight(f[1], "wx")
+			w, _ = strconv.ParseFloat(d, 64)
+			if strings.HasSuffix(f[1], "x") {
+				w *= 1000
+			}
+		}
+		if w > bestW {
+			best, bestW = f[0], w
+		}
+	}
+	return best
 }

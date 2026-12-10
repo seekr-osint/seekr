@@ -317,7 +317,10 @@ expand an identifier, summarize a case, find contradictions, draft a report).
 (`get_person_report`), searches the web with targeted queries (`web_search`, with `site:`
 filters for social networks), reads the promising pages (`read_page`) and the dedicated
 lookups, and adds what it can corroborate as suggestions with source URLs, plus a note on
-what it searched and ruled out. It also uses the lookup sites from the Guide (`lookup_sites`) for the person's
+what it searched and ruled out. It saves pictures with `save_image`: profile pictures of the person's accounts and photos
+in articles that name them (`read_page` lists a page's images). A picture is stored once per person:
+the same profile picture on GitHub and LinkedIn, even resized or re-compressed, is recognised by
+its perceptual hash, the larger copy is kept, and every place it was found is listed with it. It also uses the lookup sites from the Guide (`lookup_sites`) for the person's
 country. Many of those sites block automated visitors, and seekr does not try to get past
 that: the AI finds their pages through search results (`site:` queries), and when `read_page`
 reports a bot check, it asks you to open the site instead (`request_visit`). Profile fields it finds (birthday, nationality, aliases…) appear

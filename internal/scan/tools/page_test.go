@@ -77,3 +77,32 @@ func TestReadPage(t *testing.T) {
 		t.Error("binary file accepted")
 	}
 }
+
+func TestPageImages(t *testing.T) {
+	body := `<html><head><meta property="og:image" content="https://cdn.example.com/u/42.jpg"></head><body>
+		<img src="/static/logo.png" alt="Logo">
+		<img src="/px.gif" width="1" height="1">
+		<img src="data:image/png;base64,xx">
+		<img src="/icons/search.svg">
+		<figure><img src="/small.jpg" srcset="/small.jpg 320w, /large.jpg 1280w" alt="Jane at the lab"><figcaption>Jane Doe (left) at KIT</figcaption></figure>
+		<img data-src="/lazy.webp" src="data:image/gif;base64,R0" alt="lazy">
+		<img src="https://cdn.example.com/u/42.jpg">
+	</body></html>`
+	p, err := ParsePage("https://example.com/a", "https://example.com/news/a", 200, "text/html", []byte(body), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []PageImage{
+		{URL: "https://cdn.example.com/u/42.jpg", Source: "meta"},
+		{URL: "https://example.com/large.jpg", Source: "img", Alt: "Jane at the lab", Caption: "Jane Doe (left) at KIT"},
+		{URL: "https://example.com/lazy.webp", Source: "img", Alt: "lazy"},
+	}
+	if len(p.Images) != len(want) {
+		t.Fatalf("images: %+v", p.Images)
+	}
+	for i, w := range want {
+		if p.Images[i] != w {
+			t.Errorf("image %d: %+v, want %+v", i, p.Images[i], w)
+		}
+	}
+}
