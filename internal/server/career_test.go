@@ -39,3 +39,11 @@ func TestCareerItems(t *testing.T) {
 		t.Errorf("empty occupation accepted: %d", code)
 	}
 }
+
+func TestPlaceDates(t *testing.T) {
+	it := store.Item{Kind: "address", Value: "Karlsruhe", StartDate: "Oct 2019", EndDate: "present", Data: store.JSONMap{}}
+	normalizeCareer(&it)
+	if it.StartDate != "2019-10" || it.EndDate != "" {
+		t.Errorf("place dates: %+v", it)
+	}
+}

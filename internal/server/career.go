@@ -19,6 +19,12 @@ var careerFields = []string{"title", "organization", "employment_type", "field",
 // item, builds its value from them when it is empty, and normalizes its
 // dates to YYYY, YYYY-MM or YYYY-MM-DD so they sort.
 func normalizeCareer(it *store.Item) {
+	if it.Kind == "address" || it.Kind == "location" {
+		// Places form a history too: same date handling.
+		it.StartDate = normalizeCareerDate(it.StartDate)
+		it.EndDate = normalizeCareerDate(it.EndDate)
+		return
+	}
 	if !careerKinds[it.Kind] {
 		return
 	}

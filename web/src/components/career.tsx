@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Home, MapPin } from "lucide-react";
 import type { Item } from "../lib/types";
 import { Avatar, Badge } from "./ui";
 
@@ -51,7 +51,7 @@ function parseYM(v?: string): YM | null {
 
 const monthFmt = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" });
 
-function formatYM(v?: string): string {
+export function formatYM(v?: string): string {
   const d = parseYM(v);
   if (!d) return v ?? "";
   return d.m ? monthFmt.format(new Date(d.y, d.m - 1, 1)) : String(d.y);
@@ -89,8 +89,11 @@ function period(it: Item): string {
 
 /** Sort key: current positions first, then by end date, then by start date, newest first. */
 function sortKey(it: Item): string {
-  const end = it.end_date ? it.end_date : it.start_date ? "9999" : "";
-  return `${end.padEnd(10, "0")}|${(it.start_date || "").padEnd(10, "0")}`;
+  // "2019" and "2019-10" pad to the same shape, so a year-only date sorts
+  // at the start of its year.
+  const norm = (d: string) => (d.length === 4 ? `${d}-00-00` : d.length === 7 ? `${d}-00` : d);
+  const end = it.end_date ? it.end_date : it.start_date ? "9999-99-99" : "";
+  return `${norm(end)}|${norm(it.start_date || "")}`;
 }
 
 const sameOrg = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -205,6 +208,70 @@ function Clamp({ text }: { text: string }) {
           {open ? "show less" : "show more"}
         </button>
       )}
+    </div>
+  );
+}
+
+export const PLACE_KINDS = new Set(["address", "location"]);
+
+/**
+ * Where the person lives now: the newest address (else frequented place)
+ * without an end date. Confirmed entries win over suggestions.
+ */
+export function currentPlace(items: Item[]): Item | undefined {
+  const open = items.filter((i) => PLACE_KINDS.has(i.kind) && !i.end_date);
+  const rank = (i: Item) => `${i.status === "confirmed" ? 1 : 0}${i.kind === "address" ? 1 : 0}${i.start_date.padEnd(10, "0")}`;
+  return open.sort((a, b) => rank(b).localeCompare(rank(a)))[0];
+}
+
+/** Addresses and frequented places, newest first, with their periods. */
+export function PlacesTimeline({ items, onSelect }: { items: Item[]; onSelect?: (it: Item) => void }) {
+  const sorted = [...items].sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
+  return (
+    <div className="career">
+      {sorted.map((it) => {
+        const when = period(it);
+        const map = `https://www.openstreetmap.org/search?query=${encodeURIComponent(it.value)}`;
+        const url = careerFields(it).url;
+        return (
+          <div key={it.id} className="career-entry">
+            <span className="avatar square place-icon">{it.kind === "address" ? <Home size={18} /> : <MapPin size={18} />}</span>
+            <div className="grow stack-sm" style={{ gap: 2 }}>
+              <div className="row wrap" style={{ gap: 6 }}>
+                {onSelect ? (
+                  <button className="career-title linklike" onClick={() => onSelect(it)} title="Edit">
+                    {it.value}
+                  </button>
+                ) : (
+                  <span className="career-title">{it.value}</span>
+                )}
+                {it.status === "suggested" && <Badge tone="warning">suggested</Badge>}
+                {it.confidence > 0 && it.confidence < 100 && (
+                  <Badge tone={it.confidence < 50 ? "warning" : undefined} title="Confidence">
+                    {it.confidence}%
+                  </Badge>
+                )}
+              </div>
+              <div className="small">
+                {it.kind === "address" ? "Address" : "Frequented place"}
+                {it.label && it.label.length <= 40 ? ` · ${it.label}` : ""}
+              </div>
+              {when && <div className="small muted">{when}</div>}
+              {it.label && it.label.length > 40 && <div className="small career-desc">{it.label}</div>}
+              <div className="row small" style={{ gap: 10 }}>
+                <a className="muted" href={map} target="_blank" rel="noopener noreferrer nofollow">
+                  Map
+                </a>
+                {url && (
+                  <a className="muted" href={url} target="_blank" rel="noopener noreferrer nofollow">
+                    Source
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

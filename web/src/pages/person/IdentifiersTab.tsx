@@ -335,7 +335,7 @@ export function ItemDialog({ personId, item, onClose }: { personId: string; item
           </Field>
           <span />
           <Field label="From">
-            <input className="input" value={it.start_date ?? ""} placeholder={isCareer ? "YYYY-MM or YYYY" : "YYYY-MM-DD"} onChange={(e) => set("start_date", e.target.value)} />
+            <input className="input" value={it.start_date ?? ""} placeholder={isCareer || it.kind === "address" || it.kind === "location" ? "YYYY-MM or YYYY" : "YYYY-MM-DD"} onChange={(e) => set("start_date", e.target.value)} />
           </Field>
           <Field label="Until">
             <input className="input" value={it.end_date ?? ""} placeholder="empty = current" onChange={(e) => set("end_date", e.target.value)} />

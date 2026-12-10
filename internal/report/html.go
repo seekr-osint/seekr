@@ -52,7 +52,7 @@ var funcs = template.FuncMap{
 		}
 		var out []kindGroup
 		for _, k := range store.ItemKinds {
-			if k == "occupation" || k == "education" {
+			if k == "occupation" || k == "education" || k == "address" || k == "location" {
 				// Newest first: current positions, then by end and start date.
 				key := func(it store.Item) string {
 					end := it.EndDate

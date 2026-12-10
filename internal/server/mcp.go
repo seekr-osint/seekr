@@ -756,7 +756,8 @@ func mcpTools() []mcpTool {
 				"Occupation and education are shown as a career timeline like on LinkedIn: add ONE item per position or degree (never a whole career, a list or a summary in one item), " +
 				"with title (job title or degree), organization (employer or school), start_date and end_date (YYYY-MM, or YYYY when only the year is known; leave end_date empty for a current position), " +
 				"and where known location, employment_type (occupation) or field (education: field of study) and a one-sentence description. value can then be left empty. " +
-				"A promotion at the same employer is a separate item with the same organization. Check get_person first and do not add a position that is already there.",
+				"A promotion at the same employer is a separate item with the same organization. " +
+				"Addresses (where the person lives or lived) and locations (places they frequent: workplace, campus, gym) are shown as a history of places: one item per place, with start_date and end_date where known (empty end_date = current), and a short label such as home, work, studies or parents. Check get_person first and do not add a position that is already there.",
 			schema: obj([]string{"person_id", "kind", "reason"}, map[string]any{
 				"person_id": str("Person ID"), "kind": enumStr("Identifier kind", identifierKinds...),
 				"value":      str("Value (required except for occupation and education with title or organization)"),

@@ -466,3 +466,4 @@ table.table { width: 100%; border-collapse: collapse; }
 .clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .linklike { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .linklike:hover { text-decoration: underline; }
+.place-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); }

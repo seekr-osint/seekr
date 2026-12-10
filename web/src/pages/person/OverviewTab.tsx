@@ -9,7 +9,7 @@ import { Badge, Button, Card, Empty, ExtLink, Field, Segmented, TagInput, useToa
 import { useTags } from "../People";
 import { useRefreshPerson, useSavePerson } from "./PersonPage";
 import { ItemDialog } from "./IdentifiersTab";
-import { CareerTimeline } from "../../components/career";
+import { CareerTimeline, PlacesTimeline, PLACE_KINDS, currentPlace, formatYM } from "../../components/career";
 import type { Item } from "../../lib/types";
 
 function pick(p: PersonDetail): Person {
@@ -21,7 +21,8 @@ export function OverviewTab({ person, onTab }: { person: PersonDetail; onTab: (t
   const [editing, setEditing] = useState(false);
   const confirmedAccounts = person.accounts.filter((a) => a.status === "confirmed");
   const pendingAccounts = person.accounts.filter((a) => a.status === "found").length;
-  const keyKinds = ["email", "phone", "username", "address"];
+  const keyKinds = ["email", "phone", "username"];
+  const places = person.items.filter((i) => PLACE_KINDS.has(i.kind));
   const [editingItem, setEditingItem] = useState<Partial<Item> | null>(null);
   const career = (["occupation", "education"] as const).map((kind) => ({ kind, items: person.items.filter((i) => i.kind === kind) }));
 
@@ -33,7 +34,7 @@ export function OverviewTab({ person, onTab }: { person: PersonDetail; onTab: (t
           title="Profile"
           actions={!editing && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setEditing(true)}>Edit</Button>}
         >
-          {editing ? <ProfileForm person={person} onDone={() => setEditing(false)} /> : <ProfileView p={person} />}
+          {editing ? <ProfileForm person={person} onDone={() => setEditing(false)} /> : <ProfileView p={person} items={person.items} />}
         </Card>
         {career.filter((c) => c.items.length > 0).map(({ kind, items }) => (
           <Card
@@ -49,6 +50,19 @@ export function OverviewTab({ person, onTab }: { person: PersonDetail; onTab: (t
             <CareerTimeline items={items} kind={kind} onSelect={setEditingItem} />
           </Card>
         ))}
+        {places.length > 0 && (
+          <Card
+            title="Places"
+            actions={
+              <Button size="sm" variant="ghost" onClick={() => setEditingItem({ kind: "address" })}>
+                Add
+              </Button>
+            }
+            bodyless
+          >
+            <PlacesTimeline items={places} onSelect={setEditingItem} />
+          </Card>
+        )}
         {editingItem && <ItemDialog personId={person.id} item={editingItem} onClose={() => setEditingItem(null)} />}
       </div>
 
@@ -166,9 +180,11 @@ function ProfileSuggestions({ personId, list }: { personId: string; list: Profil
   );
 }
 
-function ProfileView({ p }: { p: Person }) {
+function ProfileView({ p, items }: { p: Person; items: Item[] }) {
+  const home = currentPlace(items);
   const rows: [string, string][] = [
     ["Name", p.name],
+    ["Location", home ? `${home.value}${home.start_date ? ` (since ${formatYM(home.start_date)})` : ""}${home.status === "suggested" ? " · suggested" : ""}` : ""],
     ["Aliases", p.aliases.join(", ")],
     ["Birthday", formatBirthday(p.birthday)],
     ["Gender", p.gender],
@@ -176,7 +192,8 @@ function ProfileView({ p }: { p: Person }) {
     ["Ethnicity", p.ethnicity],
     ["Civil status", p.civil_status],
     ["Religion", p.religion],
-    ["Browser profile", p.browser_profile],
+    // Only sock puppets have a browser profile (where the identity is used from).
+    ...(p.kind === "sockpuppet" ? ([["Browser profile", p.browser_profile]] as [string, string][]) : []),
     ["Summary", p.summary],
   ];
   return (
