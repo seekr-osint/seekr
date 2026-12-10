@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { AlertTriangle, Check, Copy, ExternalLink as ExternalIcon, Info, X } from "lucide-react";
-import { mediaUrl } from "../lib/api";
+import { errorMessage, mediaUrl } from "../lib/api";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "danger" | "ghost";
@@ -43,7 +43,9 @@ export function Loading({ label = "Loading" }: { label?: string }) {
 
 export function Badge({ tone, children, title }: { tone?: "accent" | "success" | "danger" | "warning"; children: ReactNode; title?: string }) {
   return (
-    <span className={["badge", tone].filter(Boolean).join(" ")} title={title}>
+    // Long text (an AI client sometimes writes a sentence as a label) wraps
+    // instead of running out of the row.
+    <span className={["badge", tone, typeof children === "string" && children.length > 40 && "long"].filter(Boolean).join(" ")} title={title}>
       {children}
     </span>
   );
@@ -227,8 +229,43 @@ export const useConfirm = () => useContext(ConfirmCtx);
 
 // ---------- misc ----------
 
+// copyText copies to the clipboard. navigator.clipboard exists only on HTTPS
+// and localhost, so seekr opened over plain http (a NAS on the LAN or over
+// Tailscale) falls back to a hidden textarea and execCommand("copy").
+export async function copyText(text: string): Promise<void> {
+  if (window.isSecureContext && navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // fall through
+    }
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.top = "0";
+  ta.style.left = "0";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  const active = document.activeElement as HTMLElement | null;
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } finally {
+    ta.remove();
+    active?.focus?.();
+  }
+  if (!ok) throw new Error("Copy failed: select the text and press Ctrl+C");
+}
+
 export function CopyButton({ text, label }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
+  const toast = useToast();
   return (
     <Button
       variant="ghost"
@@ -237,9 +274,13 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
       title="Copy"
       icon={done ? <Check /> : <Copy />}
       onClick={() => {
-        navigator.clipboard?.writeText(text);
-        setDone(true);
-        setTimeout(() => setDone(false), 1200);
+        copyText(text).then(
+          () => {
+            setDone(true);
+            setTimeout(() => setDone(false), 1200);
+          },
+          (e) => toast(errorMessage(e), true),
+        );
       }}
     >
       {label}

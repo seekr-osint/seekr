@@ -245,6 +245,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 .badge.danger { color: var(--danger); background: var(--danger-bg); border-color: transparent; }
 .badge.warning { color: var(--warning); background: var(--warning-bg); border-color: transparent; }
 button.badge { cursor: pointer; font-family: inherit; }
+.badge.long { white-space: normal; height: auto; min-height: 20px; padding: 3px 8px; line-height: 1.35; border-radius: 8px; overflow-wrap: anywhere; max-width: 100%; }
 
 .alert { display: flex; gap: 10px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); }
 .alert svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
@@ -274,6 +275,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .list-item { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); min-width: 0; }
 .list-item:last-child { border-bottom: 0; }
 .list-item .grow { flex: 1; min-width: 0; }
+.list-item .item-reason { color: var(--text-2); margin: 3px 0 2px; line-height: 1.45; }
 .list-item .actions { display: flex; gap: 2px; opacity: 0.6; }
 .list-item:hover .actions { opacity: 1; }
 

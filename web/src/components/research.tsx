@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, enc, errorMessage } from "../lib/api";
-import { Alert, Button, Dialog, Loading, useToast } from "./ui";
+import { Alert, Button, copyText, Dialog, Loading, useToast } from "./ui";
 
 /** Shows the research_person prompt for an AI client connected over MCP. */
 export function ResearchDialog({ personId, onClose }: { personId: string; onClose: () => void }) {
@@ -11,7 +11,7 @@ export function ResearchDialog({ personId, onClose }: { personId: string; onClos
     queryKey: ["mcp-prompt", "research_person", personId],
     queryFn: () => api.get<{ text: string }>(`/mcp/prompts/research_person?person_id=${enc(personId)}`),
   });
-  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast("Copied"));
+  const copy = (text: string) => copyText(text).then(() => toast("Copied"), (e) => toast(errorMessage(e), true));
   return (
     <Dialog
       title="Research with AI"

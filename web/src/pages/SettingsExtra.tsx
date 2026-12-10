@@ -5,7 +5,7 @@ import { api, enc, errorMessage } from "../lib/api";
 import type { APIToken, AuditEntry, Info, ServiceHealth, Settings as SettingsT, SiteListState } from "../lib/types";
 import { useSiteLists } from "../components/sources";
 import { formatDateTime, relativeTime } from "../lib/format";
-import { Alert, Badge, Button, Card, Dialog, Empty, ExtLink, Field, Loading, Segmented, useConfirm, useToast } from "../components/ui";
+import { Alert, Badge, Button, Card, copyText, Dialog, Empty, ExtLink, Field, Loading, Segmented, useConfirm, useToast } from "../components/ui";
 
 export function useSettings() {
   return useQuery({ queryKey: ["settings"], queryFn: () => api.get<SettingsT>("/settings") });
@@ -257,7 +257,7 @@ export function Tokens({ info }: { info: Info }) {
             <Alert tone="warning">Copy the token now. It is not shown again.</Alert>
             <div className="row">
               <input className="input mono" readOnly value={secret} onFocus={(e) => e.target.select()} />
-              <Button icon={<Copy />} onClick={() => navigator.clipboard.writeText(secret).then(() => toast("Copied"))}>
+              <Button icon={<Copy />} onClick={() => copyText(secret).then(() => toast("Copied"), (e) => toast(errorMessage(e), true))}>
                 Copy
               </Button>
             </div>
@@ -364,7 +364,7 @@ export function MCPSetup() {
         </p>
         <div style={{ position: "relative" }}>
           <pre className="code-block">{snippet}</pre>
-          <Button size="sm" variant="ghost" iconOnly icon={<Copy />} title="Copy" style={{ position: "absolute", top: 6, right: 6 }} onClick={() => navigator.clipboard.writeText(snippet).then(() => toast("Copied"))} />
+          <Button size="sm" variant="ghost" iconOnly icon={<Copy />} title="Copy" style={{ position: "absolute", top: 6, right: 6 }} onClick={() => copyText(snippet).then(() => toast("Copied"), (e) => toast(errorMessage(e), true))} />
         </div>
         <details>
           <summary className="small">{d.tools.length} tools</summary>

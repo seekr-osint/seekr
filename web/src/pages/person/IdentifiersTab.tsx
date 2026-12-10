@@ -131,13 +131,14 @@ function ItemRow({ item, personId, onEdit }: { item: Item; personId: string; onE
           <div className="row wrap" style={{ gap: 6 }}>
             <strong className="break">{item.value}</strong>
             {isSuggested && <Badge tone="warning">suggested</Badge>}
-            {item.label && <Badge>{item.label}</Badge>}
+            {item.label && item.label.length <= 40 && <Badge>{item.label}</Badge>}
             {item.confidence > 0 && item.confidence < 100 && (
               <Badge tone={item.confidence < 50 ? "warning" : undefined} title="Confidence">
                 {item.confidence}%
               </Badge>
             )}
           </div>
+          {item.label && item.label.length > 40 && <div className="small break item-reason">{item.label}</div>}
           {(dates || item.source) && (
             <div className="small muted break">
               {dates}
