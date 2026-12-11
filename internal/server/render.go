@@ -388,7 +388,19 @@ func (s *Server) removeProfile(domain string) {
 	}
 	unlock := lockProfile(domain)
 	defer unlock()
-	os.RemoveAll(filepath.Join(s.BrowserProfilesDir, domain))
+
+	baseDir, err := filepath.Abs(s.BrowserProfilesDir)
+	if err != nil {
+		return
+	}
+	profileDir, err := filepath.Abs(filepath.Join(baseDir, domain))
+	if err != nil {
+		return
+	}
+	if profileDir != baseDir && !strings.HasPrefix(profileDir, baseDir+string(os.PathSeparator)) {
+		return
+	}
+	os.RemoveAll(profileDir)
 }
 
 // PageCacheTTL is how long a read page is reused: the AI often revisits
