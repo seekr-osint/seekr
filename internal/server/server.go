@@ -255,6 +255,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Use(s.ownerAccess("agent_run"))
 		r.Get("/", s.handleGetAgentRun)
 		r.Post("/stop", s.handleStopAgentRun)
+		r.Post("/resume", s.handleResumeAgentRun)
 	})
 	r.Get("/extension.zip", s.handleExtensionZip)
 

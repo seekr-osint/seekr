@@ -322,4 +322,6 @@ CREATE TABLE agent_runs (
 );
 CREATE INDEX agent_runs_person ON agent_runs(person_id, created_at);
 `,
+	// v6: the conversation of an agent run, so a failed or interrupted run can be resumed.
+	`ALTER TABLE agent_runs ADD COLUMN messages TEXT NOT NULL DEFAULT '';`,
 }

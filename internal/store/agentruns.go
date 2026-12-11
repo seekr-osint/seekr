@@ -45,20 +45,27 @@ type AgentRun struct {
 	Log        []AgentEvent `json:"log"`
 	CreatedAt  string       `json:"created_at"`
 	FinishedAt string       `json:"finished_at"`
+	// Resumable is set when the run stopped early and its conversation was
+	// saved, so it can be continued.
+	Resumable bool `json:"resumable"`
+	// Messages is the conversation with the model (JSON), saved by
+	// SaveAgentRun when set and read by AgentRunMessages.
+	Messages string `json:"-"`
 }
 
-const agentRunCols = `id, COALESCE(person_id, ''), prompt, focus, model, status, started_by, steps, tokens_in, tokens_out, summary, error, log, created_at, finished_at`
+const agentRunCols = `id, COALESCE(person_id, ''), prompt, focus, model, status, started_by, steps, tokens_in, tokens_out, summary, error, log, created_at, finished_at, messages != ''`
 
 func scanAgentRun(r interface{ Scan(...any) error }) (AgentRun, error) {
 	var a AgentRun
 	var log string
 	err := r.Scan(&a.ID, &a.PersonID, &a.Prompt, &a.Focus, &a.Model, &a.Status, &a.StartedBy, &a.Steps, &a.TokensIn, &a.TokensOut,
-		&a.Summary, &a.Error, &log, &a.CreatedAt, &a.FinishedAt)
+		&a.Summary, &a.Error, &log, &a.CreatedAt, &a.FinishedAt, &a.Resumable)
 	if err == nil {
 		json.Unmarshal([]byte(log), &a.Log)
 		if a.Log == nil {
 			a.Log = []AgentEvent{}
 		}
+		a.Resumable = a.Resumable && a.Status != AgentRunning && a.Status != AgentDone
 	}
 	return a, err
 }
@@ -87,8 +94,22 @@ func (s *Store) CreateAgentRun(ctx context.Context, a *AgentRun) error {
 // SaveAgentRun writes a run's progress.
 func (s *Store) SaveAgentRun(ctx context.Context, a *AgentRun) error {
 	log, _ := json.Marshal(a.Log)
-	return affected(s.db.ExecContext(ctx, `UPDATE agent_runs SET status=?, steps=?, tokens_in=?, tokens_out=?, summary=?, error=?, log=?, finished_at=?
-		WHERE id=?`, a.Status, a.Steps, a.TokensIn, a.TokensOut, a.Summary, a.Error, string(log), a.FinishedAt, a.ID))
+	if a.Messages != "" {
+		return affected(s.db.ExecContext(ctx, `UPDATE agent_runs SET status=?, model=?, steps=?, tokens_in=?, tokens_out=?, summary=?, error=?, log=?, finished_at=?, messages=?
+			WHERE id=?`, a.Status, a.Model, a.Steps, a.TokensIn, a.TokensOut, a.Summary, a.Error, string(log), a.FinishedAt, a.Messages, a.ID))
+	}
+	return affected(s.db.ExecContext(ctx, `UPDATE agent_runs SET status=?, model=?, steps=?, tokens_in=?, tokens_out=?, summary=?, error=?, log=?, finished_at=?
+		WHERE id=?`, a.Status, a.Model, a.Steps, a.TokensIn, a.TokensOut, a.Summary, a.Error, string(log), a.FinishedAt, a.ID))
+}
+
+// AgentRunMessages returns the saved conversation of a run ("" if none).
+func (s *Store) AgentRunMessages(ctx context.Context, id string) (string, error) {
+	var m string
+	err := s.db.QueryRowContext(ctx, `SELECT messages FROM agent_runs WHERE id=?`, id).Scan(&m)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return m, err
 }
 
 // GetAgentRun returns a run.
@@ -120,7 +141,7 @@ func (s *Store) ListAgentRuns(ctx context.Context, personID string, limit int) (
 
 // InterruptAgentRuns marks runs left running by a previous seekr process.
 func (s *Store) InterruptAgentRuns(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE agent_runs SET status=?, error='seekr was restarted while the run was going', finished_at=?
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_runs SET status=?, error='seekr was restarted while the run was going. Resume it to continue where it stopped.', finished_at=?
 		WHERE status=?`, AgentInterrupted, now(), AgentRunning)
 	return err
 }

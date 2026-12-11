@@ -27,7 +27,8 @@ import (
 const (
 	agentDefaultSteps = 40
 	agentMaxSteps     = 150
-	agentRunTimeout   = 45 * time.Minute
+	// agentRunTimeout bounds a whole run, waits for a busy model API included.
+	agentRunTimeout = 12 * time.Hour
 	// agentResultChars caps one tool result sent to the model.
 	agentResultChars = 15000
 	// agentKeepFull is how many recent tool results stay complete; older
@@ -36,9 +37,17 @@ const (
 	agentShortChars  = 700
 	agentLogText     = 600
 	agentLogArgs     = 400
-	agentRetryWaits  = 3
 	agentRateWait    = 20 * time.Second
 	agentMaxLogItems = 400
+)
+
+// Waits while the model API is busy (HTTP 429, 5xx, network errors): one
+// request is retried for up to agentRetryPatience before the run fails (a
+// failed run can be resumed). Variables so tests can shorten them.
+var (
+	agentRetryPatience = 3 * time.Hour
+	agentRetryFirst    = 15 * time.Second
+	agentRetryMax      = 5 * time.Minute
 )
 
 // agentPrompts are the MCP prompts the built-in agent may run for a person.
@@ -110,61 +119,114 @@ type chatResponse struct {
 
 var agentHTTP = &http.Client{Timeout: 5 * time.Minute}
 
-// chat sends one chat completion request, retrying rate limits and server
-// errors a few times.
-func (c agentConfig) chat(ctx context.Context, req chatRequest) (*chatResponse, error) {
+// chatRetry says how long chat keeps retrying while the model API is busy,
+// and reports each wait.
+type chatRetry struct {
+	Patience time.Duration
+	OnWait   func(err error, wait time.Duration)
+}
+
+// chat sends one chat completion request. Rate limits, server errors,
+// "at capacity" answers and network errors are retried with growing waits
+// (honouring Retry-After) until the patience runs out.
+func (c agentConfig) chat(ctx context.Context, req chatRequest, retry chatRetry) (*chatResponse, error) {
 	ep, err := c.chatEndpoint()
 	if err != nil {
 		return nil, err
 	}
 	req.Model = c.Model
 	body, _ := json.Marshal(req)
-	var lastErr error
-	for attempt := 0; attempt <= agentRetryWaits; attempt++ {
-		if attempt > 0 {
-			wait := time.Duration(attempt*attempt) * 5 * time.Second
-			select {
-			case <-time.After(wait):
-			case <-ctx.Done():
-				return nil, ctx.Err()
+	var waited time.Duration
+	for attempt := 0; ; attempt++ {
+		cr, retryAfter, err := c.chatOnce(ctx, ep, body)
+		if err == nil {
+			return cr, nil
+		}
+		var te transientError
+		if ctx.Err() != nil || !errors.As(err, &te) {
+			return nil, err
+		}
+		wait := agentRetryFirst << min(attempt, 10)
+		if wait > agentRetryMax {
+			wait = agentRetryMax
+		}
+		if retryAfter > 0 {
+			wait = min(retryAfter, 3*agentRetryMax)
+		}
+		if waited+wait > retry.Patience {
+			if waited == 0 {
+				return nil, err
 			}
+			return nil, fmt.Errorf("%w (gave up after retrying for %s)", err, waited.Round(time.Second))
 		}
-		hr, _ := http.NewRequestWithContext(ctx, http.MethodPost, ep, bytes.NewReader(body))
-		hr.Header.Set("Content-Type", "application/json")
-		if c.APIKey != "" {
-			hr.Header.Set("Authorization", "Bearer "+c.APIKey)
+		if retry.OnWait != nil {
+			retry.OnWait(err, wait)
 		}
-		resp, err := agentHTTP.Do(hr)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			lastErr = err
-			continue
+		select {
+		case <-time.After(wait):
+			waited += wait
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
-		var cr chatResponse
-		jerr := json.Unmarshal(b, &cr)
-		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
-			lastErr = fmt.Errorf("model API returned HTTP %d: %s", resp.StatusCode, apiErrorText(&cr, b))
-			continue
-		}
-		if resp.StatusCode != 200 {
-			return nil, fmt.Errorf("model API returned HTTP %d: %s", resp.StatusCode, apiErrorText(&cr, b))
-		}
-		if jerr != nil {
-			return nil, fmt.Errorf("model API returned no JSON: %s", truncate(string(b), 200))
-		}
-		if cr.Error != nil {
-			return nil, fmt.Errorf("model API error: %s", cr.Error.Message)
-		}
-		if len(cr.Choices) == 0 {
-			return nil, errors.New("model API returned no answer")
-		}
-		return &cr, nil
 	}
-	return nil, lastErr
+}
+
+// transientError is a model API failure worth retrying later.
+type transientError struct{ error }
+
+func (e transientError) Unwrap() error { return e.error }
+
+func (c agentConfig) chatOnce(ctx context.Context, ep string, body []byte) (*chatResponse, time.Duration, error) {
+	hr, _ := http.NewRequestWithContext(ctx, http.MethodPost, ep, bytes.NewReader(body))
+	hr.Header.Set("Content-Type", "application/json")
+	if c.APIKey != "" {
+		hr.Header.Set("Authorization", "Bearer "+c.APIKey)
+	}
+	resp, err := agentHTTP.Do(hr)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, 0, ctx.Err()
+		}
+		return nil, 0, transientError{fmt.Errorf("model API unreachable: %w", err)}
+	}
+	b, rerr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	resp.Body.Close()
+	var retryAfter time.Duration
+	if sec, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After"))); err == nil && sec > 0 {
+		retryAfter = time.Duration(sec) * time.Second
+	}
+	var cr chatResponse
+	jerr := json.Unmarshal(b, &cr)
+	switch {
+	case resp.StatusCode == 408 || resp.StatusCode == 425 || resp.StatusCode == 429 || resp.StatusCode >= 500:
+		return nil, retryAfter, transientError{fmt.Errorf("model API returned HTTP %d: %s", resp.StatusCode, apiErrorText(&cr, b))}
+	case resp.StatusCode != 200:
+		return nil, 0, fmt.Errorf("model API returned HTTP %d: %s", resp.StatusCode, apiErrorText(&cr, b))
+	case rerr != nil:
+		return nil, 0, transientError{fmt.Errorf("model API answer cut off: %w", rerr)}
+	case jerr != nil:
+		return nil, 0, fmt.Errorf("model API returned no JSON: %s", truncate(string(b), 200))
+	case cr.Error != nil:
+		err := fmt.Errorf("model API error: %s", cr.Error.Message)
+		if busyText(cr.Error.Message) {
+			return nil, retryAfter, transientError{err}
+		}
+		return nil, 0, err
+	case len(cr.Choices) == 0:
+		return nil, 0, transientError{errors.New("model API returned no answer")}
+	}
+	return &cr, 0, nil
+}
+
+// busyText reports whether an error message says the provider is busy.
+func busyText(m string) bool {
+	m = strings.ToLower(m)
+	for _, w := range []string{"capacity", "overload", "rate limit", "rate_limit", "too many requests", "retry", "temporarily", "unavailable", "timeout"} {
+		if strings.Contains(m, w) {
+			return true
+		}
+	}
+	return false
 }
 
 func apiErrorText(cr *chatResponse, raw []byte) string {
@@ -225,10 +287,15 @@ func (s *Server) agentStop(id string) bool {
 }
 
 // runAgent drives one run to its end and stores its progress after each step.
-func (s *Server) runAgent(ctx context.Context, cfg agentConfig, actor *Actor, run *store.AgentRun, userPrompt string) {
+func (s *Server) runAgent(ctx context.Context, cfg agentConfig, actor *Actor, run *store.AgentRun, msgs []chatMessage) {
 	sess := s.newMCPSession(actor)
 	sess.client = cleanClientName("seekr-agent " + modelShortName(cfg.Model))
-	save := func() { s.Store.SaveAgentRun(context.Background(), run) }
+	save := func() {
+		if b, err := json.Marshal(compactMessages(msgs)); err == nil {
+			run.Messages = string(b)
+		}
+		s.Store.SaveAgentRun(context.Background(), run)
+	}
 	logEv := func(ev store.AgentEvent) {
 		ev.At = time.Now().UTC().Format(time.RFC3339)
 		run.Log = append(run.Log, ev)
@@ -246,11 +313,12 @@ func (s *Server) runAgent(ctx context.Context, cfg agentConfig, actor *Actor, ru
 	}
 
 	tools := agentTools(sess.actor)
-	msgs := []chatMessage{
-		{Role: "system", Content: agentSystemPrompt + mcpInstructions},
-		{Role: "user", Content: userPrompt},
-	}
-	warned := false
+	retry := chatRetry{Patience: agentRetryPatience, OnWait: func(err error, wait time.Duration) {
+		logEv(store.AgentEvent{Type: "info", Text: fmt.Sprintf("%s. Trying again in %s.", err, wait.Round(time.Second))})
+		save()
+	}}
+	warned := run.Steps >= cfg.MaxSteps-3
+	save()
 	for {
 		if ctx.Err() != nil {
 			break
@@ -260,12 +328,12 @@ func (s *Server) runAgent(ctx context.Context, cfg agentConfig, actor *Actor, ru
 		if !final {
 			req.Tools = tools
 		}
-		resp, err := cfg.chat(ctx, req)
+		resp, err := cfg.chat(ctx, req, retry)
 		if err != nil {
 			if ctx.Err() != nil {
 				break
 			}
-			finish(store.AgentFailed, err.Error())
+			finish(store.AgentFailed, err.Error()+". Resume the run to continue where it stopped.")
 			return
 		}
 		run.TokensIn += resp.Usage.PromptTokens
@@ -330,7 +398,7 @@ func (s *Server) agentCallTool(ctx context.Context, sess *mcpSession, call chatT
 			text, _ = c[0]["text"].(string)
 		}
 		isErr, _ := res["isError"].(bool)
-		if isErr && strings.HasPrefix(text, "rate limit") && attempt < 3 {
+		if isErr && strings.HasPrefix(text, "rate limit") && attempt < 10 {
 			select {
 			case <-time.After(agentRateWait):
 				continue
@@ -401,7 +469,7 @@ func (s *Server) handleAITest(w http.ResponseWriter, r *http.Request) {
 	tool := map[string]any{"type": "function", "function": map[string]any{"name": "ping", "description": "Answer a ping.",
 		"parameters": obj([]string{"message"}, map[string]any{"message": str("Any short text")})}}
 	resp, err := cfg.chat(ctx, chatRequest{Tools: []map[string]any{tool}, Messages: []chatMessage{
-		{Role: "user", Content: "This is a connection test. Call the ping tool with the message \"hi\"."}}})
+		{Role: "user", Content: "This is a connection test. Call the ping tool with the message \"hi\"."}}}, chatRetry{Patience: 45 * time.Second})
 	out := map[string]any{"ok": err == nil, "latency_ms": time.Since(start).Milliseconds(), "model": cfg.Model}
 	if err != nil {
 		out["error"] = err.Error()
@@ -443,12 +511,9 @@ func (s *Server) handleStartAgentRun(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	runs, _ := s.Store.ListAgentRuns(ctx, personID, 5)
-	for _, x := range runs {
-		if x.Status == store.AgentRunning {
-			writeError(w, http.StatusConflict, "a run for this person is already going")
-			return
-		}
+	if s.personAgentRunning(ctx, personID) {
+		writeError(w, http.StatusConflict, "a run for this person is already going")
+		return
 	}
 	var text string
 	for _, p := range mcpPrompts {
@@ -463,6 +528,15 @@ func (s *Server) handleStartAgentRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created := *run // the response must not share run with the goroutine
+	s.launchAgent(cfg, &actor, run, []chatMessage{
+		{Role: "system", Content: agentSystemPrompt + mcpInstructions},
+		{Role: "user", Content: text},
+	})
+	writeJSON(w, http.StatusCreated, created)
+}
+
+// launchAgent runs the agent in the background until it ends or is stopped.
+func (s *Server) launchAgent(cfg agentConfig, actor *Actor, run *store.AgentRun, msgs []chatMessage) {
 	runCtx, cancel := context.WithTimeout(context.Background(), agentRunTimeout)
 	s.agentStart(run.ID, cancel)
 	go func() {
@@ -475,9 +549,96 @@ func (s *Server) handleStartAgentRun(w http.ResponseWriter, r *http.Request) {
 				s.Store.SaveAgentRun(context.Background(), run)
 			}
 		}()
-		s.runAgent(runCtx, cfg, &actor, run, text)
+		s.runAgent(runCtx, cfg, actor, run, msgs)
 	}()
-	writeJSON(w, http.StatusCreated, created)
+}
+
+// personAgentRunning reports whether a run for the person is going.
+func (s *Server) personAgentRunning(ctx context.Context, personID string) bool {
+	runs, _ := s.Store.ListAgentRuns(ctx, personID, 5)
+	for _, x := range runs {
+		if x.Status == store.AgentRunning {
+			return true
+		}
+	}
+	return false
+}
+
+// handleResumeAgentRun continues a failed, stopped or interrupted run from
+// its saved conversation.
+func (s *Server) handleResumeAgentRun(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	run, err := s.Store.GetAgentRun(ctx, urlID(r))
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	if !run.Resumable {
+		writeError(w, http.StatusConflict, "this run cannot be resumed")
+		return
+	}
+	cfg := s.agentConfig(ctx)
+	if !cfg.configured() {
+		writeError(w, http.StatusBadRequest, "no AI model configured: set it under Settings → Access & AI")
+		return
+	}
+	if s.personAgentRunning(ctx, run.PersonID) {
+		writeError(w, http.StatusConflict, "a run for this person is already going")
+		return
+	}
+	raw, err := s.Store.AgentRunMessages(ctx, run.ID)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	var msgs []chatMessage
+	if err := json.Unmarshal([]byte(raw), &msgs); err != nil || len(msgs) == 0 {
+		writeError(w, http.StatusConflict, "this run's conversation was not saved")
+		return
+	}
+	msgs = repairToolResults(msgs)
+	reason := run.Error
+	if reason == "" {
+		reason = "it was stopped"
+	}
+	msgs = append(msgs, chatMessage{Role: "user", Content: "The run was interrupted (" + truncate(reason, 300) +
+		") and has been resumed. Continue the task where you left off; do not repeat lookups you already made."})
+	actor := *actorFrom(ctx)
+	run.Status, run.Error, run.FinishedAt, run.Model = store.AgentRunning, "", "", cfg.Model
+	run.Log = append(run.Log, store.AgentEvent{At: time.Now().UTC().Format(time.RFC3339), Type: "info", Text: "Resumed by " + actor.Name + "."})
+	if err := s.Store.SaveAgentRun(ctx, &run); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	created := run
+	s.launchAgent(cfg, &actor, &run, msgs)
+	created.Resumable = false
+	writeJSON(w, http.StatusOK, created)
+}
+
+// repairToolResults adds a placeholder result for every tool call that got
+// none (the run stopped in the middle of a step), as the API requires one.
+func repairToolResults(msgs []chatMessage) []chatMessage {
+	var out []chatMessage
+	for i := 0; i < len(msgs); i++ {
+		m := msgs[i]
+		out = append(out, m)
+		if m.Role != "assistant" || len(m.ToolCalls) == 0 {
+			continue
+		}
+		have := map[string]bool{}
+		for i+1 < len(msgs) && msgs[i+1].Role == "tool" {
+			i++
+			have[msgs[i].ToolCallID] = true
+			out = append(out, msgs[i])
+		}
+		for _, c := range m.ToolCalls {
+			if !have[c.ID] {
+				out = append(out, chatMessage{Role: "tool", ToolCallID: c.ID, Content: "Not run: the run was interrupted. Call the tool again if you still need it."})
+			}
+		}
+	}
+	return out
 }
 
 func (s *Server) handleListAgentRuns(w http.ResponseWriter, r *http.Request) {

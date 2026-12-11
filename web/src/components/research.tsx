@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, Copy, Play, Square, X } from "lucide-react";
+import { Bot, Check, Clock, Copy, Play, RotateCw, Square, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, enc, errorMessage } from "../lib/api";
 import { formatDateTime, relativeTime } from "../lib/format";
@@ -38,6 +38,7 @@ interface AgentRun {
   log: AgentEvent[];
   created_at: string;
   finished_at: string;
+  resumable: boolean;
 }
 
 const PROMPTS = [
@@ -124,7 +125,7 @@ function AgentPanel({ personId, status, onClose }: { personId: string; status: A
       <p className="muted small">
         seekr runs the research itself with <strong>{status.model}</strong>
         {status.host && <> on {status.host}</>}, using the same tools as MCP clients. Everything it adds is a <strong>suggestion</strong> for you to review; it stops after{" "}
-        {status.max_steps} tool calls. You can close this window: the run continues and you can watch it here later.
+        {status.max_steps} tool calls. You can close this window: the run continues, waits out a busy model API (429, "at capacity") and retries by itself, and a run that still fails can be resumed.
       </p>
       <div className="row wrap" style={{ alignItems: "flex-end" }}>
         <Field label="Task">
@@ -140,7 +141,7 @@ function AgentPanel({ personId, status, onClose }: { personId: string; status: A
         </Button>
       </div>
       {runs.isLoading && <Loading />}
-      {shown && <RunView run={shown} />}
+      {shown && <RunView run={shown} otherRunning={!!running && running.id !== shown.id} />}
       {runs.data && runs.data.length > 1 && (
         <div className="stack-sm">
           <span className="muted small">Earlier runs</span>
@@ -159,7 +160,7 @@ function AgentPanel({ personId, status, onClose }: { personId: string; status: A
   );
 }
 
-function RunView({ run }: { run: AgentRun }) {
+function RunView({ run, otherRunning }: { run: AgentRun; otherRunning: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const stop = useMutation({
@@ -167,6 +168,14 @@ function RunView({ run }: { run: AgentRun }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ai-runs", run.person_id] }),
     onError: (e) => toast(errorMessage(e), true),
   });
+  const resume = useMutation({
+    mutationFn: () => api.post(`/ai-runs/${enc(run.id)}/resume`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["ai-runs", run.person_id] }),
+    onError: (e) => toast(errorMessage(e), true),
+  });
+  const last = run.log[run.log.length - 1];
+  // The model API was busy and seekr is waiting before trying again.
+  const waiting = run.status === "running" && last?.type === "info" && last.text?.includes("Trying again");
   const logRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (run.status === "running" && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
@@ -177,7 +186,7 @@ function RunView({ run }: { run: AgentRun }) {
       <div className="card-header">
         <div className="row wrap" style={{ gap: 8 }}>
           <Bot size={16} />
-          <Badge tone={STATUS_TONE[run.status]}>{run.status === "running" ? "running…" : run.status}</Badge>
+          <Badge tone={waiting ? "warning" : STATUS_TONE[run.status]}>{waiting ? "waiting for the model API" : run.status === "running" ? "running…" : run.status}</Badge>
           <span className="small muted">
             {PROMPTS.find((p) => p.id === run.prompt)?.label ?? run.prompt}
             {run.focus && ` · focus: ${run.focus}`} · {run.model} · {run.steps} tool calls
@@ -188,6 +197,19 @@ function RunView({ run }: { run: AgentRun }) {
         {run.status === "running" && (
           <Button size="sm" variant="danger" icon={<Square />} loading={stop.isPending} onClick={() => stop.mutate()}>
             Stop
+          </Button>
+        )}
+        {run.resumable && (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<RotateCw />}
+            loading={resume.isPending}
+            disabled={otherRunning}
+            title={otherRunning ? "Another run for this person is going" : "Continue where the run stopped"}
+            onClick={() => resume.mutate()}
+          >
+            Resume
           </Button>
         )}
       </div>
@@ -203,12 +225,19 @@ function RunView({ run }: { run: AgentRun }) {
                   {ev.text && <div className="small muted agent-text">{stripWrapper(ev.text)}</div>}
                 </div>
               </>
+            ) : ev.type === "info" ? (
+              <>
+                <span className="faint">
+                  <Clock size={13} />
+                </span>
+                <div className="small muted grow">{ev.text}</div>
+              </>
             ) : (
               <div className={ev.type === "error" ? "small agent-error" : "small"}>{ev.text}</div>
             )}
           </div>
         ))}
-        {run.status === "running" && run.log.length > 0 && <Loading label="Working" />}
+        {run.status === "running" && run.log.length > 0 && !waiting && <Loading label="Working" />}
       </div>
       {run.error && <Alert tone="danger">{run.error}</Alert>}
       {run.summary && (

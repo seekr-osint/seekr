@@ -174,3 +174,113 @@ func TestCompactMessages(t *testing.T) {
 		t.Errorf("shortened %d", short)
 	}
 }
+
+// TestAgentBusyAndResume: a busy model API is waited out; a run that fails
+// anyway is resumed from its saved conversation.
+func TestAgentBusyAndResume(t *testing.T) {
+	defer func(p, f, m time.Duration) { agentRetryPatience, agentRetryFirst, agentRetryMax = p, f, m }(agentRetryPatience, agentRetryFirst, agentRetryMax)
+	agentRetryPatience, agentRetryFirst, agentRetryMax = 200*time.Millisecond, 10*time.Millisecond, 40*time.Millisecond
+
+	e := newEnv(t, nil)
+	var p store.Person
+	e.do("POST", "/api/people", map[string]any{"name": "Jane"}, &p)
+	fm := &fakeModel{}
+	var mu sync.Mutex
+	// busy: answer this many requests with 429; okLeft: answer this many
+	// (-1: all), then be busy; broken: answer 400.
+	busy, okLeft, broken := 0, -1, false
+	set := func(b int, br bool) { mu.Lock(); busy, okLeft, broken = b, -1, br; mu.Unlock() }
+	script := func(replies ...string) {
+		fm.mu.Lock()
+		fm.replies, fm.requests = replies, nil
+		fm.mu.Unlock()
+	}
+	requests := func() []chatRequest {
+		fm.mu.Lock()
+		defer fm.mu.Unlock()
+		return append([]chatRequest(nil), fm.requests...)
+	}
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		if okLeft == 0 {
+			busy = 1000
+			okLeft = -1
+		}
+		b, br := busy, broken
+		if busy > 0 {
+			busy--
+		} else if okLeft > 0 {
+			okLeft--
+		}
+		mu.Unlock()
+		switch {
+		case b > 0:
+			w.WriteHeader(http.StatusTooManyRequests)
+			io.WriteString(w, `{"error":{"message":"All providers for model x are at capacity; retry shortly"}}`)
+		case br:
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"error":{"message":"bad"}}`)
+		default:
+			fm.ServeHTTP(w, r)
+		}
+	}))
+	defer model.Close()
+	e.do("PUT", "/api/settings", map[string]any{"ai_base_url": model.URL + "/v1", "ai_model": "m"}, nil)
+
+	// Two busy answers are waited out.
+	set(2, false)
+	script(modelToolCall("c1", "get_person", map[string]any{"person_id": p.ID}), `{"role":"assistant","content":"Done."}`)
+	var run store.AgentRun
+	e.do("POST", "/api/people/"+p.ID+"/ai-runs", map[string]any{}, &run)
+	run = waitAgentRun(t, e, run.ID)
+	if run.Status != store.AgentDone || run.Resumable || len(run.Log) < 3 || !strings.Contains(run.Log[0].Text, "Trying again") {
+		t.Fatalf("busy run: %+v", run)
+	}
+
+	// Busy for longer than the patience after the first step: the run fails
+	// but can be resumed.
+	set(0, false)
+	mu.Lock()
+	okLeft = 1
+	mu.Unlock()
+	script(modelToolCall("c1", "get_person", map[string]any{"person_id": p.ID}))
+	e.do("POST", "/api/people/"+p.ID+"/ai-runs", map[string]any{}, &run)
+	run = waitAgentRun(t, e, run.ID)
+	if run.Status != store.AgentFailed || !run.Resumable || !strings.Contains(run.Error, "gave up") || run.Steps != 1 {
+		t.Fatalf("failed run: %+v", run)
+	}
+
+	// Resuming continues the same conversation.
+	set(0, false)
+	script(`{"role":"assistant","content":"Resumed and done."}`)
+	if code := e.do("POST", "/api/ai-runs/"+run.ID+"/resume", nil, nil); code != http.StatusOK {
+		t.Fatalf("resume: %d", code)
+	}
+	run = waitAgentRun(t, e, run.ID)
+	if run.Status != store.AgentDone || run.Summary != "Resumed and done." || run.Resumable {
+		t.Fatalf("resumed run: %+v", run)
+	}
+	msgs := requests()[0].Messages
+	if len(msgs) < 5 || msgs[2].ToolCalls[0].ID != "c1" || msgs[3].ToolCallID != "c1" || !strings.Contains(msgs[len(msgs)-1].Content, "resumed") {
+		t.Errorf("resumed conversation: %+v", msgs)
+	}
+	if code := e.do("POST", "/api/ai-runs/"+run.ID+"/resume", nil, nil); code != http.StatusConflict {
+		t.Errorf("resume a finished run: %d", code)
+	}
+
+	// A client error is not retried.
+	set(0, true)
+	e.do("POST", "/api/people/"+p.ID+"/ai-runs", map[string]any{}, &run)
+	if run = waitAgentRun(t, e, run.ID); run.Status != store.AgentFailed || strings.Contains(run.Error, "gave up") {
+		t.Errorf("client error: %+v", run)
+	}
+}
+
+func TestRepairToolResults(t *testing.T) {
+	call := func(id string) chatToolCall { var c chatToolCall; c.ID = id; return c }
+	msgs := []chatMessage{{Role: "user"}, {Role: "assistant", ToolCalls: []chatToolCall{call("a"), call("b")}}, {Role: "tool", ToolCallID: "a"}}
+	out := repairToolResults(msgs)
+	if len(out) != 4 || out[3].ToolCallID != "b" || !strings.Contains(out[3].Content, "Not run") {
+		t.Errorf("repair: %+v", out)
+	}
+}

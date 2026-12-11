@@ -501,8 +501,14 @@ the same tools, rules and limits as an MCP client with a write token: search rat
 the audit log, the public-address checks, and suggestions you review. Its sources read
 `ai:seekr-agent-<model>`. The dialog shows each tool call as it happens and the
 agent's summary at the end; you can close it, the run continues in the background, and you
-can stop it. One run per person at a time, at most 45 minutes. Runs that were going when
-seekr stopped are marked *interrupted*. MCP via Claude Code, Claude Desktop and other
+can stop it. One run per person at a time, at most 12 hours.
+
+Long runs survive a busy provider: when the model API answers with HTTP 429, a 5xx error, an
+"at capacity" or "overloaded" message, or cannot be reached, seekr waits and tries again
+(15 seconds, doubling up to 5 minutes, or as long as `Retry-After` asks) for up to 3 hours
+per request; the log shows each wait. A run that fails anyway, is stopped, or was going when
+seekr shut down (*interrupted*) keeps its conversation with the model: *Resume* continues it
+where it stopped, with the same tool results, instead of starting over. MCP via Claude Code, Claude Desktop and other
 clients keeps working as before.
 
 The model provider receives what the agent reads: the person's report and the pages and
