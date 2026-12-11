@@ -397,7 +397,9 @@ func (s *Server) removeProfile(domain string) {
 	if err != nil {
 		return
 	}
-	if profileDir != baseDir && !strings.HasPrefix(profileDir, baseDir+string(os.PathSeparator)) {
+	// Only a folder inside the profiles folder, never the folder itself:
+	// deleting that would wipe every saved login.
+	if !strings.HasPrefix(profileDir, baseDir+string(os.PathSeparator)) {
 		return
 	}
 	os.RemoveAll(profileDir)
