@@ -1,0 +1,30 @@
+{
+  "name": "seekr-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build && node -e \"require('fs').writeFileSync('dist/.gitkeep', '')\"",
+    "typecheck": "tsc -b",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.7",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-leaflet": "^5.0.0",
+    "react-router-dom": "^7.18.7",
+    "vis-network": "^10.1.5"
+  },
+  "devDependencies": {
+    "@types/leaflet": "^1.9.23",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.2"
+  }
+}

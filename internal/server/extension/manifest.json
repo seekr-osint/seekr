@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "seekr capture",
+  "version": "1.0.0",
+  "description": "Capture the page you are looking at into seekr, and open the pages seekr's AI asked you to visit.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "action": { "default_title": "Capture to seekr", "default_popup": "popup.html" },
+  "browser_specific_settings": { "gecko": { "id": "capture@seekr.invalid", "strict_min_version": "115.0" } }
+}

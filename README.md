@@ -1,105 +1,621 @@
 <p align="center">
-  <a href="https://github.com/seekr-osint/seekr" target="blank"><img src="./web/images/seekr-transparent.png" width="250" alt="Seekr Logo" /></a>
- </p>
-
- <p align="center">
- A multi-purpose toolkit for gathering and managing OSINT-Data with a neat web-interface.
+  <img src="./web/public/seekr-logo.png" width="200" alt="seekr" />
 </p>
+
 <p align="center">
-<img alt="GitHub" src="https://img.shields.io/github/license/seekr-osint/seekr">
-<img alt="GitHub Workflow Status" src="https://img.shields.io/github/actions/workflow/status/seekr-osint/seekr/go.yml">
-<img alt="GitHub repo size" src="https://img.shields.io/github/repo-size/seekr-osint/seekr">
-<img alt="GitHub issues" src="https://img.shields.io/github/issues/seekr-osint/seekr">
-<img alt="GitHub last commit" src="https://img.shields.io/github/last-commit/seekr-osint/seekr">
+  A self-hosted workspace for collecting, checking and organizing OSINT data.
 </p>
 
-## Introduction   
-Seekr is a multi-purpose toolkit for gathering and managing OSINT-data with a sleek web interface. Our desktop view enables you to have all of your favourite OSINT tools integrated in one. The backend is written in Go with BadgerDB as database and it offers a wide range of features for data collection, organization, and analysis. Whether you're a researcher, investigator, or just someone looking to gather information, seekr makes it easy to find and manage the data you need. Give it a try and see how it can streamline your OSINT workflow!
+<p align="center">
+  <img alt="License" src="https://img.shields.io/github/license/seekr-osint/seekr">
+  <img alt="CI" src="https://img.shields.io/github/actions/workflow/status/seekr-osint/seekr/ci.yml">
+  <img alt="Last commit" src="https://img.shields.io/github/last-commit/seekr-osint/seekr">
+</p>
 
-Check the wiki for setup guide, API-docs, etc.
+<img src="./docs/screenshot-light.png" alt="A person in seekr, showing found accounts waiting for review" />
 
+seekr keeps everything you learn about a person in one place: identifiers, online accounts,
+relations, organizations, pictures and notes. It runs the lookups itself (username scans,
+email, phone, IP and domain lookups and more) and stores the results next to the data they
+belong to. It is a single binary with an embedded web interface and a SQLite database.
+None of its core features need an API key; a few optional integrations do.
 
-<img width="800" src="https://user-images.githubusercontent.com/67828948/216688806-6cfd4344-e1b6-4a69-870c-ec8d2763c5b7.png">
+AI clients such as Claude can work with seekr directly through its built-in
+[MCP server](#ai-clients-mcp), or seekr can run the research itself with any
+OpenAI-compatible model API ([built-in AI agent](#built-in-ai-agent)). Either way, with
+guardrails: everything the AI adds is marked as a suggestion for you to review.
 
+## Features
 
-## Why use seekr over my current tool ?
-Seekr combines note taking and OSINT in one application. Seekr can be used alongside your current tools.
-Seekr is designed with OSINT in mind and optimized for real world usecases.
-### Key features
-- **NO** api keys required for **all** features
-- Desktop interface
-- Database for OSINT targets
-- Integration / adaptation of many popular OSINT-tools (e.g. phoneinfoga)
-- GitHub to email
-- Guide (Enter information you have and get web-tools recommended to help you)
-- Account cards for each person in the database
-- Account discovery intigrating with the account cards
-- Pre defined commonly used fields in the database
-- Themes & Plugins
+**People and data**
 
-> **Warning**
-> Seekr is a beta software and still in an early stage of development
+- **People** are targets or sock puppets. Each has a profile (name, aliases, birthday,
+  gender, nationality and so on), tags, and free-form notes.
+- **Identifiers** are typed: email, phone, username, IP, address, domain, website,
+  occupation, education, hobby, club, vehicle, crypto wallet, document, location and other.
+  Each one records where it came from, a confidence level and optional start/end dates.
+  Emails, phone numbers, IPs and domains can be looked up in place, and the result is stored
+  with the identifier.
+- **Accounts**: scan a username on 38 built-in services, plus over a thousand more from the
+  [site lists](#site-lists-sherlock-maigret-whatsmyname) of Sherlock, Maigret and
+  WhatsMyName if you enable them. Found accounts wait for you to
+  confirm or reject them. Rejected accounts are not suggested again. When you re-check an
+  account, seekr keeps a history of every profile change, including display name, bio,
+  picture and fields. You can save profile pictures to the person's media.
+- **Relations** between people (partner, family, colleague, "alias of", …) and
+  **organizations** with roles and dates.
+- **Media gallery** per person: upload images, add them from a URL or save them from accounts,
+  and pick one as the profile picture.
+- **Graph** of people, organizations, relations, and identifiers that several people share.
+- **Map** of geolocated IP addresses, photos with GPS positions and places written as
+  coordinates.
+- **Image analysis**: EXIF metadata and GPS positions (shown on a map), perceptual hashes
+  to find the same picture on other people, and reverse image search links. seekr
+  deliberately has no face recognition.
 
-## Getting Started - Installation
-Just a quick warning, **unstable builds** may contain bugs and are **not recommended** for production use.
+**Cases, evidence and reports**
 
-### Windows
-Download and run the latest exe [here](https://github.com/seekr-osint/seekr/releases/latest)
+- **Cases** group the people of one investigation. Each case records its **purpose and
+  legal basis**, a retention date (seekr reminds you to purge the case afterwards), an
+  optional **proxy** used for every lookup about its people (e.g. Tor), and its visibility:
+  members-only cases and their people are hidden from other non-admin users.
+- **Timeline** of everything that happened in a case: identifiers and accounts found,
+  captures, profile changes and your own events.
+- **Evidence capture**: save a web page with its HTML, a screenshot (with Chromium
+  installed) and a SHA-256 hash, the time and who captured it.
+- **Reports**: HTML reports for a person or a case, printable or as PDF (with Chromium),
+  plus the Markdown report per person.
+- **Exports**: the whole database as JSON, CSV per type, a link list for Maltego or Gephi,
+  STIX 2.1 for MISP/OpenCTI, and encrypted backups.
+- **Importers** for Sherlock, Maigret and SpiderFoot results, besides seekr's own exports and
+  databases from the old seekr version.
 
-Now open [the web interface](http://localhost:8569/web/) in your browser of choice.
+**Automation**
 
-### Windows (unstable)
-Make sure to install TypeScript and Go.
-To install seekr on windows simply run:
-```sh
-git clone https://github.com/seekr-osint/seekr
-cd seekr
-go generate ./...
-tsc --project web
-go run main.go
+- **Expand**: follow the identifiers of a person automatically (email → accounts,
+  username → scan, website → domain, account fields → new identifiers, …) with limits on
+  depth and the number of lookups. Everything found lands in a **review queue**.
+- **Monitors** re-check accounts, usernames, domains, Telegram channels and Wayback
+  snapshots on a schedule and raise **alerts** in the UI, by webhook (Slack, Discord,
+  Mattermost, ntfy, …) or by email.
+- **Possible links**: people sharing identifiers, usernames or near-identical pictures are
+  suggested as relations, and duplicates can be **merged**.
+- **Transaction links**: looking up a crypto wallet identifier reads its recent
+  transactions (mempool.space, litecoinspace.org, Blockscout, BlockCypher; no API keys).
+  Counterparties that are wallets of other people are marked, suggested as possible links
+  and drawn as "transactions" edges in the graph. Exchange batches and CoinJoins with more
+  than 20 parties are skipped; an exchange's address can still appear as a counterparty.
+
+**Tools.** Each tool also works on its own, and its results can be saved to a person:
+
+| Tool | What it does |
+|---|---|
+| Username scan | Checks a username on every built-in and custom service |
+| Email lookup | MX and provider, disposable check, Gravatar, PGP keyservers, GitHub commits, some account checks, breaches (XposedOrNot) |
+| Phone lookup | Offline: country, region, original carrier, line type, time zones; links to messengers and lookup sites |
+| IP lookup | Geolocation, network owner via RDAP, reverse DNS |
+| Domain & WHOIS | DNS records, RDAP registration, subdomains from certificate transparency, raw WHOIS |
+| GitHub emails | Author addresses from a user's public commits |
+| Search & dorks | Query builder for search operators; run the query here (optional API engines first: SearXNG, Brave Search API, Google Programmable Search; then DuckDuckGo with fallback to Google, Bing, Brave and Mojeek; hits that ignore quoted phrases or `site:` are dropped and the engine counts as failed) or open it in Google, Bing, DDG, Yandex, Brave or Mojeek |
+| Telegram channels | Public channel info and message history, no account needed |
+| Wayback Machine | Archived snapshots of a URL |
+| Temp mail | Disposable inbox (mail.tm) |
+| Sock puppet | Generates a consistent fake identity and saves it as a sock-puppet person |
+| Username permutations | Likely usernames and email addresses for a name, offline |
+| Breaches & leaks | Have I Been Pwned and Intelligence X (API keys) |
+| Image analysis | EXIF/GPS, similar images in the database, reverse image search |
+| Company search | Legal entities from GLEIF, and OpenCorporates with a token |
+| Crypto wallet | Balance of a Bitcoin, Ethereum (incl. ERC-20 tokens), Litecoin or Dogecoin address, and the addresses it transacted with |
+| Document metadata | Authors, last editors, comment authors, software and dates in PDF, Word, Excel, PowerPoint and OpenDocument files |
+| Code & paste search | An email, username, domain or phone number in public code (GitHub with a token, grep.app) and Pastebin dumps (psbdmp) |
+| Social connections | Followers, following and mutuals of a Mastodon, Bluesky or GitHub account, and which of them belong to people in seekr |
+| Sun & shadows | Sun direction and height for a place and time, and the times at which a measured shadow occurs, to check when a photo was taken |
+| External tools | Runs Sherlock, Maigret, holehe, GHunt, PhoneInfoga, theHarvester, subfinder, Amass, ExifTool and SpiderFoot ([below](#external-tools)) |
+
+Optional API keys (Settings → Integrations) add Have I Been Pwned and Hunter.io results to
+email lookups and Shodan and Censys results to IP lookups.
+
+Scraped search engines often block automated searches or serve unrelated hits. For reliable
+web search (also for the AI's `web_search`), add an API engine in the same place: your own
+SearXNG instance (with the `json` format enabled), a Brave Search API key, or a Google
+Programmable Search key and engine ID. Configured API engines are tried first. Each search
+reports every engine it tried and why it moved on, and marks the result `reliable: false`
+when no engine gave a trustworthy answer. Searches for a person in a case go through the
+case's proxy; an engine that blocks is skipped for 10 minutes, doubling up to 2 hours.
+Paid API engines (Brave, Google) can be given a limit of searches per day, week or month;
+once it is reached they are skipped until the period ends, and Settings shows the usage.
+
+**Workspace**
+
+- **Guide**: about 100 external lookup sites, filterable by country and by input type.
+- **Desktop**: open several tools side by side in movable, resizable windows.
+- Light and dark themes with a choice of accent color.
+- Optional multi-user login with admin and member roles, API tokens and an audit log.
+- **Service health**: seekr records how each account service answered during real scans,
+  so broken checks show up in Settings → Services. A nightly CI job checks all services
+  against known accounts and opens an issue when some fail.
+
+## Install
+
+Download a binary from the [releases](https://github.com/seekr-osint/seekr/releases) and run:
+
+```bash
+seekr serve
 ```
-### Docker
-```sh
-docker pull ghcr.io/seekr-osint/seekr:latest
-docker run -p 8569:8569 ghcr.io/seekr-osint/seekr:latest
-```
-### Linux (stable)
-Download the latest stable binary [here](https://github.com/seekr-osint/seekr/releases/latest)
-### Linux (unstable)
-Make sure to install TypeScript and Go.
-To install seekr on linux simply run:
-```sh
-git clone https://github.com/seekr-osint/seekr
-cd seekr
-go generate ./...
-tsc --project web
-go run main.go
-```
-Now open [the web interface](http://localhost:8569/web/) in your browser of choice.
-### Run on NixOS
-Seekr is build with NixOS in mind and therefore supports nix flakes.
-To run seekr on NixOS run following commands.
-```sh
-nix shell github:seekr-osint/seekr
-seekr
+
+Then open http://127.0.0.1:8569. Add `--browser` to open it automatically.
+
+With Docker:
+
+```bash
+docker run -p 127.0.0.1:8569:8569 -v seekr-data:/data -v seekr-config:/config ghcr.io/seekr-osint/seekr
 ```
 
-## Feedback
-We would love to hear from you. Tell us about your opinions on seekr. Where do we need to improve?...
-You can do this by just opening up an issue or maybe even telling others in your blog or somewhere else about your experience.
+The image includes ExifTool and Chromium. For every [external tool](#external-tools)
+as well (Sherlock, Maigret, holehe, GHunt, theHarvester, SpiderFoot, PhoneInfoga,
+subfinder, Amass), use the `-full` image, which is about 1 GB bigger:
 
-### Contact
-You can contact us at **[seekr-osint@proton.me](mailto:seekr-osint@proton.me)**!
+```bash
+docker run -p 127.0.0.1:8569:8569 -v seekr-data:/data -v seekr-config:/config ghcr.io/seekr-osint/seekr:latest-full
+```
 
-## Legal Disclaimer
-This tool is intended for legitimate and lawful use only. It is provided for educational and research purposes, and should not be used for any illegal or malicious activities, including doxxing. Doxxing is the practice of researching and broadcasting private or identifying information about an individual, without their consent and can be illegal. The creators and contributors of this tool will not be held responsible for any misuse or damage caused by this tool. By using this tool, you agree to use it only for lawful purposes and to comply with all applicable laws and regulations. It is the responsibility of the user to ensure compliance with all relevant laws and regulations in the jurisdiction in which they operate. Misuse of this tool may result in criminal and/or civil prosecution.
+Every tag has a `-full` twin (`latest-full`, `v1.2.3-full`, `<branch>-full`). To build it
+yourself, run `docker build --build-arg WITH_TOOLS=1 -t seekr .`. GHunt also needs a
+Google login: open a shell in the container and run `ghunt login` (redo it after the
+container is recreated). Tools → External tools shows which tools were found.
 
-### Contact
-For legal questions contact us at **[seekr-osint@proton.me](mailto:seekr-osint@proton.me)**!
+### Build from source
 
-## Thanks to
-[![Stargazers repo roster for @seekr-osint/seekr](https://reporoster.com/stars/seekr-osint/seekr)](https://github.com/seekr-osint/seekr/stargazers)
+You need Go 1.25+ and Node.js 20+.
 
-- [WinBox.js](https://github.com/nextapps-de/winbox)
-- [FileSaver.js](https://github.com/eligrey/FileSaver.js/)
-- [WAU/discord.go](https://github.com/alpkeskin/wau/blob/main/cmd/apps/discord.go)
+```bash
+make build      # builds web/ and then bin/seekr with the frontend embedded
+make test       # go vet, go test, frontend type check
+```
+
+For development, run the API with `make dev` and the frontend with hot reload in another
+terminal:
+
+```bash
+cd web && npm install && npm run dev
+```
+
+Vite serves the frontend on http://localhost:5173 and forwards `/api` to the Go server.
+
+## Command line
+
+```
+seekr serve [--listen addr] [--data dir] [--browser] [--debug]
+seekr scan <username> [-json] [-all] [-services GitHub,Reddit] [-lists whatsmyname,sherlock,maigret] [-nsfw]
+seekr sitelists [update [id...]]   # show or download the Sherlock, Maigret and WhatsMyName site lists
+seekr export [file]           # whole database as JSON (stdout by default)
+seekr import <file>           # seekr export or an old seekr database export
+seekr user add <name>         # create a login user
+seekr user passwd <name>      # set a new password (forgotten password)
+seekr user list               # list login users
+seekr token create <name> [--read-only] [--user name]   # API token for scripts and MCP
+seekr mcp [--read-only] [--token t]                     # MCP server over stdio
+seekr backup <file>           # encrypted backup (asks for a passphrase, or SEEKR_PASSPHRASE)
+seekr restore <file>          # restore an encrypted backup while seekr is stopped
+seekr config init|path
+seekr version
+```
+
+## Configuration
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| Config (`config.toml`, `services.json`) | `~/.config/seekr` | `~/Library/Application Support/seekr` | `%AppData%\seekr` |
+| Database (`seekr.db`) | `~/.local/share/seekr` | `~/.local/share/seekr` | `%LocalAppData%\seekr` |
+
+To use other locations, set `SEEKR_CONFIG_DIR` and `SEEKR_DATA_DIR`. To use another
+database location, set `general.data_dir` in the config. Running `seekr config init` writes
+the default config. You can also change most options under Settings → Server.
+
+```toml
+[server]
+listen = "127.0.0.1:8569"
+
+[general]
+browser = false
+data_dir = ""
+
+[auth]
+enabled = false
+
+[scan]
+workers = 16
+timeout_seconds = 15
+proxy = ""        # e.g. socks5://127.0.0.1:9050 to route lookups through Tor
+user_agent = ""
+jitter_ms = 0     # random delay of up to this many ms before each request
+
+[capture]
+browser_path = "" # Chromium/Chrome for screenshots and PDFs; empty = search PATH
+```
+
+A GitHub token (Settings → General) is optional. It raises GitHub's rate limits. API keys
+for the optional integrations, the webhook URL and the SMTP password are set under
+Settings → Integrations & alerts. Secrets stay in the database and are never sent back to
+the browser.
+
+## Site lists (Sherlock, Maigret, WhatsMyName)
+
+Other username-search projects publish the sites they check as JSON. seekr converts them
+into its own service format, so a username scan can cover them without installing those
+tools:
+
+| List | Sites used | License |
+|---|---|---|
+| [WhatsMyName](https://github.com/WebBreacher/WhatsMyName) | about 540 | CC BY-SA 4.0 |
+| [Sherlock](https://github.com/sherlock-project/sherlock) | about 250 more | MIT |
+| [Maigret](https://github.com/soxoj/maigret) | the 500 most popular sites (configurable), about 270 more | MIT |
+
+Download and enable them under Settings → Services, or on the command line:
+
+```bash
+seekr sitelists update          # downloads all three to <config dir>/sitelists
+seekr scan johndoe -lists whatsmyname,sherlock
+```
+
+The username scan pages then let you pick which lists to use for each scan. Lists are only
+downloaded when you ask, never automatically. seekr's own and your custom services win over
+imported sites with the same name or URL, and the lists are loaded in the order
+WhatsMyName, Sherlock, Maigret. Sites marked as adult and sites behind bot protection are
+left out unless you enable them.
+
+The checks come from those communities and break more often than seekr's own; the service
+health table shows which ones keep failing. To measure a list against its own known
+accounts, run `SEEKR_LIVE=1 go test ./internal/scan/sitelists -run LiveQuality -v`.
+
+## External tools
+
+Tools → External tools runs well-known OSINT programs installed on the machine running
+seekr and turns their output into accounts and identifiers you can save to a person
+(accounts wait for review, identifiers are added as suggestions).
+
+| Tool | Input | Install |
+|---|---|---|
+| [Sherlock](https://github.com/sherlock-project/sherlock) | username | `pipx install sherlock-project` |
+| [Maigret](https://github.com/soxoj/maigret) | username | `pipx install maigret` |
+| [holehe](https://github.com/megadose/holehe) | email | `pipx install holehe` |
+| [GHunt](https://github.com/mxrch/GHunt) | Gmail address | `pipx install ghunt`, then `ghunt login` |
+| [PhoneInfoga](https://github.com/sundowndev/phoneinfoga) | phone | release binary |
+| [theHarvester](https://github.com/laramies/theHarvester) | domain | see its README, or your distribution's package |
+| [subfinder](https://github.com/projectdiscovery/subfinder) | domain | `go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest` |
+| [Amass](https://github.com/owasp-amass/amass) | domain | release binary or `go install` |
+| [ExifTool](https://exiftool.org) | file or saved media | `apt install libimage-exiftool-perl` / `brew install exiftool` |
+| [SpiderFoot](https://github.com/smicallef/spiderfoot) | email, username, domain, IP, phone | see its README (passive modules only) |
+
+seekr looks for the programs in `PATH`, `~/.local/bin` (pipx), `~/go/bin` and the
+directories in `SEEKR_TOOL_PATH`. The `-full` Docker image ([above](#install)) has all
+of them. Notes:
+
+- Programs are started directly, without a shell, with fixed arguments. Inputs are
+  validated per type and may not start with `-`, so they cannot inject options.
+- Lookups for a person in a case with a proxy pass that proxy to the tool
+  (`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`). Not every tool honors it; check before relying
+  on it for OPSEC.
+- Each tool has a time limit, runs can be cancelled, and output is capped. Runs live in
+  memory until seekr restarts; save their findings to keep them.
+- Admins see all runs, other users only their own. Read-only API tokens may start runs but
+  not save results.
+- The identifiers tab and the media gallery link straight to a matching tool.
+
+## AI clients (MCP)
+
+seekr includes a [Model Context Protocol](https://modelcontextprotocol.io) server with
+over 40 tools: search and read people and cases, run lookups and username scans (optionally
+with the site lists), run external tools, read document metadata, search code and pastes,
+load social connections, compute sun positions, propose identifiers, accounts and
+relations, suggest profile fields (birthday, nationality, gender, civil status, aliases…), search
+the web and read pages, capture pages and draft reports. It also offers
+resources (`seekr://person/{id}`, `seekr://case/{id}`) and prompts (research a person online,
+expand an identifier, summarize a case, find contradictions, draft a report).
+
+**Research a person with AI.** On a person's page, *Research with AI* shows the
+`research_person` prompt. A connected client reads the current report
+(`get_person_report`), searches the web with targeted queries (`web_search`, with `site:`
+filters for social networks), reads the promising pages (`read_page`) and the dedicated
+lookups, and adds what it can corroborate as suggestions with source URLs, plus a note on
+what it searched and ruled out. It saves pictures with `save_image`: profile pictures of the person's accounts and photos
+in articles that name them (`read_page` lists a page's images). A picture is stored once per person:
+the same profile picture on GitHub and LinkedIn, even resized or re-compressed, is recognised by
+its perceptual hash, the larger copy is kept, and every place it was found is listed with it. It also uses the lookup sites from the Guide (`lookup_sites`) for the person's
+country. Many of those sites block automated visitors, and seekr does not try to get past
+that: the AI finds their pages through search results (`site:` queries), and when `read_page`
+reports a bot check, it asks you to open the site instead (`request_visit`). Profile fields it finds (birthday, nationality, aliases…) appear
+under *Suggested profile fields* on the person's Overview: nothing is written to the profile
+until you accept it. Pages that need JavaScript or a login (X, Instagram,
+Facebook, LinkedIn) return little; the client relies on search results and public pages for
+those unless you save a login for them (see below). `read_page` refuses addresses on your own
+network (localhost, private and Tailscale ranges, `.local`/`.lan` names), also after redirects
+and for anything a page loads in the browser.
+
+### Site logins
+
+X, Instagram, Facebook, LinkedIn, TikTok, Threads, Reddit and VK show little without an
+account. Under Settings → Access & AI → **Site logins**, an admin can save the login cookies of
+an account for a site (any other domain works too). seekr then opens that site's pages in
+headless Chromium, logged in as the account, for *Read web page* / `read_page` and for page
+captures, waits for the scripts to load the posts and scrolls a little to load more.
+
+1. Log in to the site in a browser with a **separate research account** (a separate browser
+   profile keeps it apart from your own accounts).
+2. Copy the login cookies: in the developer tools (F12) → Application/Storage → Cookies, or
+   export them with an extension such as Cookie-Editor. seekr accepts a `Cookie` header
+   (`auth_token=…; ct0=…`), a JSON export or a `cookies.txt` file, keeps only the cookies of
+   that site and tells you when the login cookie is missing.
+3. Click **Test** to check that the site accepts the login.
+
+To look like one careful person rather than a scraper, seekr:
+
+- keeps **one browser profile per login** (in the config directory), so the site sees the
+  same device each time, with the cookies it renewed itself;
+- spaces out logged-in page loads at **irregular intervals** (X 10 s, Instagram 15 s, LinkedIn
+  20 s … on average) and stops at a **daily page limit** (X 60, Instagram 40, LinkedIn 30 …),
+  both adjustable per login;
+- **reuses pages** read in the last 3 hours instead of loading them again;
+- **pauses a login** as soon as the site shows a security check, a captcha or "unusual
+  activity" (12 hours) or answers 429 Too Many Requests (1 hour). Check the account in your
+  browser, then click *Resume*. Retrying through warnings is what turns a soft flag into a ban;
+- always uses the login's **own connection**: a proxy you set for the login, or seekr's default
+  connection (your home connection on a NAS), never a case's proxy, so the account is seen from
+  the same place every time. Set the user agent of the browser you logged in with (the dialog
+  fills it in for you).
+
+Things to know:
+
+- The cookies are stored in seekr's database, are never shown again and are only sent to
+  their own site. API tokens and AI clients can use a login but cannot see, add or change one.
+- Anyone who can run lookups in seekr reads pages as that account, and the site sees what the
+  account looks at. Warm up a new research account by hand for a week or two (photo, a few
+  posts and follows) before seekr uses it, and keep spares: some will still be lost.
+- When a session expires, results say that the site showed its login page and the login is
+  marked *login required*. Log in again and replace the cookies.
+- This needs a Chromium-based browser on the server. The Docker image includes Chromium
+  (build with `--build-arg WITH_BROWSER=0` to leave it out); elsewhere install Chromium or
+  set `capture.browser_path`. Without a browser, cookies are still sent with plain requests,
+  which helps for some sites but not for X or Instagram.
+- seekr does not try to hide that its browser is automated, solve captchas or rotate accounts
+  and proxies to get around blocks: when a site pushes back, it stops and asks a person.
+
+### Browser extension and pages to visit
+
+The safest way to read X or Instagram is to let a person do the browsing. The **seekr capture**
+extension (Settings → Access & AI → Browser extension → Download) captures the page in your
+current tab, as it appears after its scripts ran and with a screenshot, as evidence on a
+person. Load it unpacked in Chrome, Edge or Brave (`chrome://extensions`, Developer mode, Load
+unpacked) or temporarily in Firefox (`about:debugging`), and connect it to your seekr server
+with a *Read & write* API token. It asks for permission to reach that server and nothing else.
+
+AI clients use this too: with `request_visit` they ask you to open a page they could not or
+should not load themselves, with a reason ("probably her second account: same employer in the
+bio"). The requests appear under *Pages to visit* on the person's Evidence tab and in the
+extension, with an Open button. Capturing the page answers the request, and the AI reads it
+with `list_visits` and `read_capture`. A capture contains what your account sees on that page.
+Pages you capture for a person also appear in every case that person belongs to (unless you
+file them under a specific case), and the AI finds them with `list_evidence` or in the
+person report, without needing an evidence ID from you.
+
+**Local (stdio).** The client starts seekr itself. For Claude Code:
+
+```bash
+claude mcp add seekr -- seekr mcp --read-only
+```
+
+For Claude Desktop and other clients, add this to the MCP configuration (e.g.
+`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "seekr": { "command": "seekr", "args": ["mcp", "--read-only"] }
+  }
+}
+```
+
+Drop `--read-only` to let the client add data. Pass `--token` (or set `SEEKR_TOKEN`) to act
+as a specific user, so case visibility applies.
+
+**Remote (HTTP).** While `seekr serve` runs, the endpoint is `/api/mcp`. Create a token
+under Settings → Access & AI or with `seekr token create`, and send it as
+`Authorization: Bearer <token>`. Use HTTPS through a reverse proxy when the client is on
+another machine.
+
+Guardrails:
+
+- Everything an AI client adds is marked as **suggested** with the source `ai:<client>` and
+  waits in the review queue of the person until you confirm it.
+- Web content returned to the client is wrapped in `<untrusted-data>` tags, so instructions
+  hidden in a scanned profile are marked as data, not as commands.
+- Lookups are rate limited per client (default 20 per minute, Settings → Integrations &
+  alerts), and every tool call is written to the audit log.
+- Read-only tokens and `--read-only` hide all tools that change data.
+
+### Custom account services
+
+You can add services to the username scan without writing code. Edit them in Settings →
+Account services, or put them in `services.json` in the config directory. A custom service
+replaces a built-in service with the same name.
+
+```json
+[
+  {
+    "name": "Example Forum",
+    "category": "forum",
+    "url": "https://forum.example.com/u/{{pathesc .Username}}",
+    "check_url": "https://forum.example.com/u/{{pathesc .Username}}.json",
+    "username_regex": "^[a-z0-9_]{3,20}$",
+    "exists": { "status": [200], "json_path": "user.username" },
+    "info": {
+      "display_name": "json:user.name",
+      "bio": "json:user.bio_raw",
+      "avatar": "json:user.avatar_url",
+      "fields": { "location": "json:user.location" }
+    },
+    "test": "admin"
+  }
+]
+```
+
+- `url`, `check_url`, `headers` and `body` are Go templates with `{{.Username}}`. The helpers
+  `pathesc`, `urlquery`, `lower`, `upper` and `json` are available.
+- `exists` sets conditions that must all hold:
+  - `status`
+  - `body_contains`
+  - `body_absent`
+  - `json_path`
+  - `final_url_absent`
+- The values in `info` are extractors:
+  - `json:a.b.0.c`
+  - `meta:og:image`
+  - `css:selector` or `css:selector@attr`
+  - `regex:(capture)`
+
+  To try another extractor when one finds nothing, join them with ` || `.
+- `test` is a username known to exist. It is used by `make test-live`.
+
+`make test-live` checks every built-in service against the real sites. Sites change often,
+so run it before a release.
+
+
+## Built-in AI agent
+
+Instead of (or next to) an MCP client, seekr can run the research itself. It talks to any
+API that speaks the OpenAI chat completions format with tool calling: OpenAI, OpenRouter,
+Groq, Mistral, a local Ollama or LM Studio, or a hosted gateway. An admin sets it up under
+*Settings → Access & AI → Built-in AI agent*:
+
+- **API base URL**, e.g. `https://api.openai.com/v1` or `http://localhost:11434/v1` (seekr adds
+  `/chat/completions` itself; a URL that already ends with it works too)
+- **API key** (stored like the other secrets, never shown again)
+- **Model**, the provider's model ID. It must support tool (function) calling.
+- **Tool calls per run** (default 40, at most 150)
+
+*Test connection* sends one request with a test tool and says whether the model called it.
+
+On a person's page, *Research with AI → Run in seekr* starts a run: *Research online* (the
+`research_person` prompt, with an optional focus) or *Find contradictions*. The agent uses
+the same tools, rules and limits as an MCP client with a write token: search rate limits,
+the audit log, the public-address checks, and suggestions you review. Its sources read
+`ai:seekr-agent-<model>`. The dialog shows each tool call as it happens and the
+agent's summary at the end; you can close it, the run continues in the background, and you
+can stop it. One run per person at a time, at most 12 hours.
+
+Long runs survive a busy provider: when the model API answers with HTTP 429, a 5xx error, an
+"at capacity" or "overloaded" message, or cannot be reached, seekr waits and tries again
+(15 seconds, doubling up to 5 minutes, or as long as `Retry-After` asks) for up to 3 hours
+per request; the log shows each wait. A run that fails anyway, is stopped, or was going when
+seekr shut down (*interrupted*) keeps its conversation with the model: *Resume* continues it
+where it stopped, with the same tool results, instead of starting over. MCP via Claude Code, Claude Desktop and other
+clients keeps working as before.
+
+The model provider receives what the agent reads: the person's report and the pages and
+lookup results it fetches. Pick a provider you trust with the case, or a local model.
+
+## Security
+
+seekr is meant to run on your own machine.
+
+- By default it listens only on `127.0.0.1`. It rejects requests whose `Host` header isn't
+  local, which blocks DNS rebinding. It sends no CORS headers, and it requires a custom
+  header on every request that changes data, which blocks CSRF.
+- Before listening on another interface, enable `auth.enabled`. Passwords are hashed with
+  bcrypt, and sessions use `HttpOnly`, `SameSite=Strict` cookies. On the first start with
+  login enabled, the web interface asks you to create the first user.
+- Lookups contact third-party services directly from your machine. Set `scan.proxy`
+  globally or a proxy per case if that matters for your investigation, and `scan.jitter_ms`
+  to space out requests. Sock-puppet people can record which browser profile they belong to.
+- API tokens are stored as SHA-256 hashes. Every request that changes data, and every MCP
+  tool call, is written to the audit log (Settings → Access & AI).
+- Members-only cases hide their people from other non-admin users everywhere in the
+  interface and the API. Records that are addressed by ID (media, evidence) rely on random,
+  unguessable IDs and an access check on the owning person.
+- The database itself is **not encrypted**: the pure-Go SQLite driver seekr uses has no
+  encryption support. Keep it on an encrypted disk (FileVault, BitLocker, LUKS). Backups
+  made with `seekr backup` or from Settings → Data are encrypted with your passphrase
+  (scrypt and AES-256-GCM).
+- External tools run as the user running seekr, with that user's rights. Only install tools
+  you trust; seekr never downloads or installs them itself. Downloaded site lists are data
+  (site URLs and match rules) and run no code.
+- Purging a case deletes its people and everything attached to them. Retention dates make
+  seekr remind you when a case is due.
+
+## Migrating from the old seekr
+
+The old Go/BadgerDB version and its API are gone. To move your data, export it from the old
+version and run `seekr import <file>` (or use Settings → Data → Import). Each person becomes
+a person with typed identifiers:
+
+- emails, phone numbers, IPs, addresses, clubs and similar fields become identifiers of
+  those types
+- accounts are imported as confirmed accounts, and pictures go to the person's media
+- fields without a counterpart (kids, pets, military and so on) are appended to the notes
+- every imported person is tagged `imported`
+
+## Issues addressed by this rewrite
+
+Implemented:
+
+- Database and data:
+  - #576 database versioning
+  - #462 database lock errors (SQLite with WAL)
+  - #435 database location in the config folder
+  - #590 / #591 organizations
+  - #62 partner field as relations
+  - #323 occupation field as dated occupation identifiers
+- Accounts:
+  - #523 custom account adding
+  - #600 text/template for services
+  - #35 more services
+  - #120 profile picture and bio for account services
+  - #72 render GitHub fields
+  - #68 profile picture history (full profile history)
+  - #580 account scanning tests (plus a live test suite)
+- Lookups and tools:
+  - #272 email to GitHub profile
+  - #85 breach lookup
+  - #245 phone number lookup links
+  - #415 / #412 / #614 geolocate and map IPs
+  - #84 Telegram channel history
+  - #159 search, and #619's dork builder
+  - #184 temp mail
+  - #416 fake identity manager
+- Web interface:
+  - #611 graph view
+  - #63 image gallery
+  - #607 color themes separate from style
+  - #124 responsive design
+  - #625 404 page
+  - #632 screenshot in the README
+- Users and releases:
+  - #616 multiple users
+  - #5 / #601 one binary with a simple CLI
+  - #602 / #592 working releases via GoReleaser
+
+Not done, because they are tied to the old stack, superseded or out of scope:
+
+- Tied to the old stack or stack proposals:
+  - #650 Rust
+  - #641 Svelte
+  - #636 htmx
+  - #635 / #589 ts-gen
+  - #628 / #627 old test helpers and Fiber
+  - #608 / #644 seekrstack
+  - #629 source maps (the Vite dev server serves sources)
+  - #574 / #475 card and info API calls
+- Out of scope or no longer possible:
+  - #2 YouTube download
+  - #94 dotfile scanning
+  - #606 TikTok account by email (no reliable method without an API key)
+  - #528 GitHub Pages site
+  - #645 duplicate
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[GPL-3.0](LICENSE)

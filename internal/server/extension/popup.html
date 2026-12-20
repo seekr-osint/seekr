@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header><strong>seekr</strong><button id="settings-btn" class="link" hidden>Settings</button></header>
+
+<section id="setup" hidden>
+  <p class="muted">Connect to your seekr server. Create a token with <em>Read &amp; write</em> scope under Settings → Access &amp; AI → API tokens.</p>
+  <label>Server address<input id="server" placeholder="http://192.168.1.20:8569" autocomplete="off"></label>
+  <label>API token<input id="token" type="password" placeholder="seekr_…" autocomplete="off"></label>
+  <button id="save" class="primary">Connect</button>
+  <p id="setup-msg" class="msg"></p>
+</section>
+
+<section id="main" hidden>
+  <div id="requested" class="request" hidden></div>
+  <label>Person<input id="person-search" placeholder="Search people…" autocomplete="off"></label>
+  <div id="person-results" class="results"></div>
+  <div id="person-chosen" class="chosen" hidden></div>
+  <label>Note<textarea id="note" rows="2" placeholder="Why this page matters (optional)"></textarea></label>
+  <button id="capture" class="primary">Capture this page</button>
+  <p id="capture-msg" class="msg"></p>
+  <h2>Pages to visit <span id="pending-count" class="count"></span></h2>
+  <div id="pending" class="list"></div>
+</section>
+<script src="popup.js"></script>
+</body>
+</html>
