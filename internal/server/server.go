@@ -66,6 +66,7 @@ type Server struct {
 	searchQuotaMu sync.Mutex
 	agents        agentRuns
 	mcpLimiter    *rateLimiter
+	mcpPages      *resultStore
 	apiOnce       sync.Once
 	sessionPace   sessionPacer
 	pages         pageCache

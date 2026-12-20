@@ -424,7 +424,12 @@ func compactMessages(msgs []chatMessage) []chatMessage {
 		}
 		seen++
 		if seen > agentKeepFull && len([]rune(out[i].Content)) > agentShortChars {
-			out[i].Content = clipRunes(out[i].Content, agentShortChars) + "\n[shortened to save context; call the tool again if you need the full result]"
+			note := "\n[shortened to save context; call the tool again if you need the full result]"
+			if strings.HasPrefix(out[i].Content, "[Long result:") {
+				// The kept head names the result_id: re-read pages, do not repeat the lookup.
+				note = "\n[shortened to save context; read it again with read_result and the result_id above]"
+			}
+			out[i].Content = clipRunes(out[i].Content, agentShortChars) + note
 		}
 	}
 	return out
