@@ -422,7 +422,7 @@ func (s *Server) downloadVideo(ctx context.Context, dir, rawURL, personID string
 		s.noteSessionUse(ctx, sess.Domain, "error: "+msg)
 	}
 	hint := ""
-	if low := strings.ToLower(msg); sess == nil && (strings.Contains(low, "log in") || strings.Contains(low, "login") || strings.Contains(low, "cookies")) {
+	if low := strings.ToLower(msg); sess == nil && (strings.Contains(low, "log in") || strings.Contains(low, "login") || strings.Contains(low, "cookies") || strings.Contains(low, "429")) {
 		hint = " An admin can add a login for the site in Settings → Site logins, or the video can be uploaded as a file."
 	}
 	return "", meta, videoErr(http.StatusBadGateway, "the video could not be downloaded: %s%s", msg, hint)

@@ -97,6 +97,15 @@ func TestAnalyzeVideo(t *testing.T) {
 		t.Errorf("tokens: %+v", u)
 	}
 
+	// Instagram answers 429 to many visitors without a login: say what helps.
+	var refused map[string]string
+	os.WriteFile(filepath.Join(dir, "fail"), []byte("[Instagram] abc: Unable to download webpage: HTTP Error 429: Too Many Requests (caused by <HTTPError 429>)"), 0o644)
+	if code := e.do("POST", "/api/tools/video", map[string]any{"url": "https://www.instagram.com/reel/abc/"}, &refused); code != http.StatusBadGateway ||
+		!strings.Contains(refused["error"], "429") || !strings.Contains(refused["error"], "Site logins") || strings.Contains(refused["error"], "caused by") {
+		t.Errorf("rate limited without a login: %d %v", code, refused)
+	}
+	os.Remove(filepath.Join(dir, "fail"))
+
 	// The saved login is used, and paused when the site pushes back.
 	oldPacing := SessionPacing
 	SessionPacing = 0
