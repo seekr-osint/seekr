@@ -167,9 +167,8 @@ export default function ImageTool() {
                   ))}
                 </div>
                 <p className="small muted">
-                  {value && !file ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."} Face
-                  recognition engines that identify strangers from the open web are deliberately not included; the face match above only compares against
-                  people already in your case.
+                  {value && !file ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."} To match a face
+                  against people already in your case, use the face match above.
                 </p>
               </div>
             </Card>

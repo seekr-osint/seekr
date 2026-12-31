@@ -61,8 +61,8 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
   on or off, or across ages, when the opt-in recognizer is built in (see
   [Face recognition](#face-recognition)). It runs locally with no external service, pictures
   found by automated discovery wait for review before they are trusted as references, every
-  match is a lead to verify rather than proof, and it deliberately never searches the open web
-  for a face or identifies a stranger.
+  match is a lead to verify rather than proof, and it compares only against your own case — it
+  does not search the open web for a face or identify a stranger.
 - **Video analysis**: transcript, speakers, readable text and location clues of an Instagram
   reel, a TikTok, a YouTube video or an uploaded file ([below](#video-analysis)).
 

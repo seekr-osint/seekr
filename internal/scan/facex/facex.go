@@ -2,11 +2,10 @@
 // to a short perceptual descriptor, so that the same face framed in a similar
 // way can be recognized again.
 //
-// It is deliberately limited. It does not build a biometric face embedding and
-// cannot identify a stranger: it only tells whether two pictures plausibly show
-// the same person. seekr uses it to match a picture against the people already
-// in a case, never to search the open web for a face. Treat every match as a
-// lead to verify, not proof.
+// The descriptor only tells whether two pictures plausibly show the same person
+// framed similarly; appearance-robust recognition (glasses, aging, pose) is in
+// package facerec. seekr uses both to match a picture against the people already
+// in a case. Treat every match as a lead to verify, not proof.
 package facex
 
 import (

@@ -35,7 +35,7 @@ type imageMatches struct {
 
 // handleToolReverseImage searches the web for copies of a picture: an image
 // URL, a picture in seekr (media_id) or an upload. It finds the same picture
-// elsewhere; it does not compare faces.
+// elsewhere; to match a face against people in a case, see handleToolFaceMatch.
 func (s *Server) handleToolReverseImage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	key := strings.TrimSpace(s.Store.GetSetting(ctx, "vision_search_key", ""))
