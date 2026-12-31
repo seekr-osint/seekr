@@ -18,7 +18,7 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.25-alpine AS build
+FROM golang:1.27-alpine AS build
 ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -28,7 +28,7 @@ COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /seekr ./cmd/seekr
 
 # The Go-based tools, cross-compiled on the build machine (fast even for arm64).
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS gotools
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS gotools
 ARG WITH_TOOLS=0
 ARG TARGETOS
 ARG TARGETARCH
