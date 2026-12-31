@@ -186,6 +186,17 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 .btn.icon { width: var(--control-h); padding: 0; }
 .btn.sm.icon { width: 26px; }
 
+/* Native file pickers styled like .btn, so they match the rest of the form. */
+.file-input {
+  max-width: 100%; font: inherit; font-size: var(--fs-sm); color: var(--text-2);
+}
+.file-input::file-selector-button {
+  font: inherit; font-weight: 500; height: var(--control-h); padding: 0 12px; margin-right: 10px;
+  color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: var(--radius); cursor: pointer;
+}
+.file-input::file-selector-button:hover { background: var(--surface-hover); }
+
 .input, .select, .textarea {
   width: 100%; height: var(--control-h); padding: 0 10px;
   font: inherit; color: var(--text); background: var(--surface);

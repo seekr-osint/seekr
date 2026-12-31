@@ -98,6 +98,7 @@ export function CSVImport() {
         </p>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <input
+            className="file-input"
             type="file"
             accept=".csv,.tsv,text/csv"
             onChange={(e) => {

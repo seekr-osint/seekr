@@ -95,7 +95,7 @@ export function ScheduledBackups() {
               />
             </Field>
           </div>
-          <Field label="Folder" hint={`Leave empty to use ${s.dir_resolved || "the data folder"}.`}>
+          <Field label="Folder" hint={s.dir ? "Copies are written to this folder." : `Leave empty to use ${s.dir_resolved || "the data folder"}.`}>
             <div className="row" style={{ gap: 8 }}>
               <input className="input grow" value={dir ?? s.dir} onChange={(e) => setDir(e.target.value)} placeholder={s.dir_resolved} />
               {dir !== null && (
