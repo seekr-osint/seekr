@@ -499,6 +499,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/domain/{domain}", s.handleToolDomain)
 		r.Get("/whois/{query}", s.handleToolWhois)
 		r.Get("/github/{username}/emails", s.handleToolGitHubEmails)
+		r.Get("/github/{username}/dotfiles", s.handleToolGitHubDotfiles)
 		r.Get("/search", s.handleToolSearch)
 		r.Get("/telegram/{channel}", s.handleToolTelegram)
 		r.Get("/wayback", s.handleToolWayback)

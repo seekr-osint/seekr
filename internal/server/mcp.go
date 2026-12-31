@@ -716,6 +716,12 @@ func mcpTools() []mcpTool {
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.get(ctx, "/tools/github/"+pe(argStr(a, "username"))+"/emails")
 			}},
+		{name: "scan_github_dotfiles", title: "Scan GitHub dotfiles", lookup: true,
+			description: "Scan a GitHub user's public dotfiles repositories for secrets and personal data committed by mistake: private keys, API tokens, cloud credentials and email addresses. Returns findings by severity with the file and line.",
+			schema:      obj([]string{"username"}, map[string]any{"username": str("GitHub username")}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				return m.get(ctx, "/tools/github/"+pe(argStr(a, "username"))+"/dotfiles")
+			}},
 		{name: "web_search", title: "Web search", lookup: true,
 			description: "Search the web. Configured API engines (SearXNG, Brave Search API, Google Programmable Search) go first, then DuckDuckGo, Google, Bing, Brave, Mojeek. Supports quotes, OR and site:. " +
 				"Hits that do not contain the quoted phrases or are not on the site: filter are dropped, and an engine that returns only such hits counts as failed. " +

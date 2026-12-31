@@ -112,6 +112,7 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 | IP lookup | Geolocation, network owner via RDAP, reverse DNS |
 | Domain & WHOIS | DNS records, RDAP registration, subdomains from certificate transparency, raw WHOIS |
 | GitHub emails | Author addresses from a user's public commits |
+| GitHub dotfiles | Scans a user's public dotfiles repositories for secrets and personal data committed by mistake: private keys, API tokens, cloud credentials and email addresses |
 | Search & dorks | Query builder for search operators; run the query here (optional API engines first: SearXNG, Brave Search API, Google Programmable Search; then DuckDuckGo with fallback to Google, Bing, Brave and Mojeek; hits that ignore quoted phrases or `site:` are dropped and the engine counts as failed) or open it in Google, Bing, DDG, Yandex, Brave or Mojeek |
 | Telegram channels | Public channel info and message history, no account needed |
 | Wayback Machine | Archived snapshots of a URL |
@@ -352,7 +353,7 @@ of them. Notes:
 seekr includes a [Model Context Protocol](https://modelcontextprotocol.io) server with
 over 40 tools: search and read people and cases, run lookups and username scans (optionally
 with the site lists), run external tools, read document metadata, search code and pastes,
-load social connections, compute sun positions, propose identifiers, accounts and
+scan a user's GitHub dotfiles for leaked secrets, load social connections, compute sun positions, propose identifiers, accounts and
 relations, suggest profile fields (birthday, nationality, gender, civil status, aliases…), search
 the web and read pages, capture pages and draft reports. It also offers
 resources (`seekr://person/{id}`, `seekr://case/{id}`) and prompts (research a person online,
