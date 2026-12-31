@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -113,7 +114,36 @@ type oidcMeta struct {
 	Token         string `json:"token_endpoint"`
 }
 
-var oidcHTTP = &http.Client{Timeout: 10 * time.Second}
+// oidcHTTP talks to the provider. It refuses redirects, which could send the
+// request to another host, and it will not connect to link-local addresses
+// (cloud metadata services live there). Loopback stays allowed for local
+// providers.
+var oidcHTTP = &http.Client{
+	Timeout: 10 * time.Second,
+	Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, _, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			for _, ip := range ips {
+				if ip.IP.IsLinkLocalUnicast() || ip.IP.IsLinkLocalMulticast() || ip.IP.IsUnspecified() {
+					return nil, errors.New("the provider address is not allowed")
+				}
+			}
+			var d net.Dialer
+			return d.DialContext(ctx, network, addr)
+		},
+	},
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
 
 // checkIssuerURL requires https, except for a local development address.
 func checkIssuerURL(raw string) error {

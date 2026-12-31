@@ -13,6 +13,9 @@ import (
 func TestScheduledBackupsKeepNewest(t *testing.T) {
 	e := newEnv(t, nil)
 	dir := filepath.Join(t.TempDir(), "copies")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	pass := "correct horse battery"
 
 	// Relative folders and short passphrases are refused.

@@ -264,8 +264,11 @@ func (s *Server) handleSetBackups(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "the backup folder must be an absolute path")
 				return
 			}
-			if err := os.MkdirAll(d, 0o700); err != nil {
-				writeError(w, http.StatusBadRequest, "cannot create the backup folder: "+err.Error())
+			// The folder must already exist: this request only records the choice.
+			// The scheduler creates the copies inside it.
+			info, err := os.Stat(d)
+			if err != nil || !info.IsDir() {
+				writeError(w, http.StatusBadRequest, "the backup folder must exist and be a folder")
 				return
 			}
 			d = filepath.Clean(d)
