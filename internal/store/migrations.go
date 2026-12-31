@@ -368,7 +368,15 @@ CREATE INDEX note_versions_person ON note_versions(person_id);
 INSERT INTO note_versions (id, person_id, notes, created_at)
 	SELECT lower(hex(randomblob(10))), id, notes, updated_at FROM people WHERE notes <> '';
 `,
-	// v9: files (any type) attached to a person or a case, with the text
+	// v9: per-image face descriptors, used to match a picture against the
+	// people already in a case. NULL means the image has not been scanned for
+	// faces yet; '[]' means it was scanned and none were found.
+	`ALTER TABLE media ADD COLUMN faces TEXT;`,
+	// v10: review status of an image. 'confirmed' images are trusted as face
+	// references; 'pending' images (added by automated discovery) wait for a
+	// person to confirm them before they are used as references.
+	`ALTER TABLE media ADD COLUMN review TEXT NOT NULL DEFAULT 'confirmed';`,
+	// v11: files (any type) attached to a person or a case, with the text
 	// extracted from them for the AI.
 	`
 CREATE TABLE files (

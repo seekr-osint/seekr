@@ -143,8 +143,12 @@ export interface MediaInfo {
     gps?: { latitude: number; longitude: number; altitude?: number };
     /** Every place the picture was found; the same picture is stored once. */
     seen_at?: ImageSighting[];
+    /** For a discovered image, how its face matched the person's confirmed photos. */
+    face_match?: FaceVerify;
   };
   phash: string;
+  /** 'confirmed' (trusted face reference) or 'pending' (discovered, awaiting review). */
+  review: string;
 }
 
 export interface ImageSighting {
@@ -159,6 +163,7 @@ export interface ImageSighting {
 export interface SavedImage extends MediaInfo {
   duplicate?: boolean;
   replaced?: boolean;
+  face_match?: FaceVerify;
 }
 
 export interface ProfileSuggestion {
@@ -520,6 +525,29 @@ export interface SimilarImage {
   person_id: string;
   person_name: string;
   distance: number;
+}
+
+export interface FaceMatch {
+  media_id: string;
+  person_id: string;
+  person_name: string;
+  method: "recognition" | "heuristic";
+  similarity?: number;
+  distance?: number;
+  query_face: number;
+}
+
+export interface FaceMatchResult {
+  query_faces: number;
+  matches: FaceMatch[];
+  pending: number;
+  recognition: boolean;
+}
+
+export interface FaceVerify {
+  method: "recognition" | "heuristic";
+  similarity?: number;
+  distance?: number;
 }
 
 export interface SiteList {

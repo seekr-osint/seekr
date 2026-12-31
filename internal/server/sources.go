@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"sort"
 	"strings"
 
 	"github.com/seekr-osint/seekr/internal/scan/email"
+	"github.com/seekr-osint/seekr/internal/scan/facex"
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
 	"github.com/seekr-osint/seekr/internal/scan/imagex"
 	"github.com/seekr-osint/seekr/internal/scan/netintel"
@@ -271,7 +273,21 @@ func (s *Server) analyzeMedia(ctx context.Context, id string, data []byte) (imag
 		m["seen_at"] = old.Meta["seen_at"]
 	}
 	s.Store.SetMediaAnalysis(ctx, id, m, hash)
+	s.Store.SetMediaFaces(ctx, id, s.faceDescriptors(ctx, data))
 	return meta, hash
+}
+
+// faceDescriptors detects faces in an image (with embeddings when the
+// recognizer is available) and returns them as a JSON array. A decodable
+// image with no face yields "[]"; that marks it as scanned so it is not
+// scanned again.
+func (s *Server) faceDescriptors(ctx context.Context, data []byte) string {
+	faces := s.detectFaces(ctx, data)
+	if faces == nil {
+		faces = []facex.Face{}
+	}
+	b, _ := json.Marshal(faces)
+	return string(b)
 }
 
 func (s *Server) handleAnalyzeMedia(w http.ResponseWriter, r *http.Request) {

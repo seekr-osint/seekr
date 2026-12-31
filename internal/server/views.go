@@ -237,6 +237,8 @@ var settingKeys = map[string]bool{
 	"ai_vision_model": true, "ai_transcribe_model": true, "ai_transcribe_url": true, "ai_transcribe_key": true,
 	// reverse image search
 	"vision_search_key": true, "vision_search_limit": true, "vision_search_period": true,
+	// in-case face recognition (opt-in "recognize" build)
+	"face_recognition": true, "face_model_url": true, "ort_lib_path": true, "face_match_threshold": true,
 	// web search engines
 	"searxng_url": true, "brave_search_key": true, "google_search_key": true, "google_search_cx": true,
 	"brave_search_limit": true, "brave_search_period": true, "google_search_limit": true, "google_search_period": true,

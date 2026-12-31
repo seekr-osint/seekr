@@ -277,7 +277,7 @@ func videoPrompt(res *videoResult, question string) string {
 A summary with times.
 ## People
 Each person seen or heard: clothing, what they do, and what they say about themselves. In an interview or conversation, say who speaks when and list the main statements per person with times. Work out from the frames, the introductions and the content which speaker is which, and say how sure you are.
-Name a person only when a caption, on-screen text, the description or the speech names them, and say which. Never name or guess who someone is from their face or looks; use labels such as "Person A (red jacket)".
+Name a person only when a caption, on-screen text, the description or the speech names them, and say which. Otherwise do not guess who someone is; use labels such as "Person A (red jacket)".
 ## Location
 Where it was filmed, from the most to the least certain place, each with the evidence, the time it is seen and a confidence in percent. Look for signs, languages, shop and street names, landmarks, number plate formats, road markings, architecture, plants, weather, sun, transport and what is said. Say "unknown" rather than guess. For a private home give the town or region only, not the building.
 ## Text in the picture

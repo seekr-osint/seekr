@@ -754,7 +754,7 @@ func mcpTools() []mcpTool {
 				return m.get(ctx, "/tools/page?"+q.Encode())
 			}},
 		{name: "analyze_video", title: "Analyze video", lookup: true,
-			description: "Download a public video (Instagram reel or post, TikTok, YouTube, X, Facebook and other video sites) and analyze it: a transcript, what happens, who says what in interviews and conversations, readable text, and where it was filmed with the evidence. People are named only from captions, speech or on-screen text, never from their faces. Takes one to several minutes and uses many tokens, so use it for videos that matter to the case. Treat location and speaker conclusions as leads to verify.",
+			description: "Download a public video (Instagram reel or post, TikTok, YouTube, X, Facebook and other video sites) and analyze it: a transcript, what happens, who says what in interviews and conversations, readable text, and where it was filmed with the evidence. People are named only from captions, speech or on-screen text. Takes one to several minutes and uses many tokens, so use it for videos that matter to the case. Treat location and speaker conclusions as leads to verify.",
 			schema: obj([]string{"url"}, map[string]any{"url": str("Address of the post or video page"),
 				"question": str("What you want to know in particular, e.g. \"Which city is this?\""), "person_id": str("Person the research is about (uses their case's proxy)")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
@@ -765,6 +765,12 @@ func mcpTools() []mcpTool {
 			schema:      obj(nil, map[string]any{"url": str("Address of the image file"), "media_id": str("Or: ID of a picture stored on a person (from get_person)")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.do(ctx, http.MethodPost, "/tools/reverse-image", map[string]any{"url": argStr(a, "url"), "media_id": argStr(a, "media_id")})
+			}},
+		{name: "face_match_case", title: "Match a face to the case", lookup: true,
+			description: "Detect faces in a picture (image URL or a picture stored on a person) and match them ONLY against the confirmed photos of people already in this case, to see whether it is someone you already have. It uses face-embedding recognition when the server has it enabled (robust to glasses, age and pose), otherwise a picture-framing heuristic. Every match is a lead to verify, never proof. A close match on a different source is a reason to look closer, not a confirmed identity.",
+			schema:      obj(nil, map[string]any{"url": str("Address of the image file"), "media_id": str("Or: ID of a picture stored on a person (from get_person)")}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				return m.do(ctx, http.MethodPost, "/tools/face-match", map[string]any{"url": argStr(a, "url"), "media_id": argStr(a, "media_id")})
 			}},
 		{name: "wayback_snapshots", title: "Wayback Machine", lookup: true, description: "Archived snapshots of a URL in the Internet Archive.",
 			schema: obj([]string{"url"}, map[string]any{"url": str("URL")}),
@@ -928,7 +934,8 @@ func mcpTools() []mcpTool {
 				"Take image URLs from read_page (images: og:image and content images with alt text and captions) or from an account's avatar. " +
 				"Save only pictures that show or belong to the person; not logos, stock photos or pictures of other people. " +
 				"Duplicates are handled for you: if the person already has the same picture (identical, or resized/re-compressed by another site), it is not stored again; the new place it was found is added to it (seen_at), the larger copy is kept, and the result says duplicate: true. " +
-				"The same picture on two accounts is evidence that the accounts belong together. The first saved picture becomes the person's avatar if they have none.",
+				"The same picture on two accounts is evidence that the accounts belong together. The first saved picture becomes the person's avatar if they have none. " +
+				"Pictures you save are stored as suggestions for a person to review, not as confirmed references; when face recognition is enabled the result's face_match says how strongly the picture matches the person's already-confirmed photos (a lead, not proof).",
 			schema: obj([]string{"person_id", "image_url", "page_url"}, map[string]any{
 				"person_id": str("Person ID"), "image_url": str("Direct URL of the image"),
 				"page_url": str("Page the image was found on (profile, article)"),

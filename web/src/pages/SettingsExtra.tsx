@@ -189,8 +189,40 @@ export const Integrations = withSettings("Optional integrations", (s) => (
         <SearchLimit prefix="vision_search" engine="Google Vision" s={s} />
       </Field>
     </div>
+    <h4 style={{ margin: "8px 0 0" }}>In-case face recognition</h4>
+    <p className="muted small">
+      Matches a picture against the <strong>confirmed</strong> photos of people already in your case — to tell whether a discovered picture shows someone you already have,
+      even with glasses on/off or across ages. It runs locally, with no external service. It needs a build made with{" "}
+      <code>-tags recognize</code>; the model (non-commercial research license) is downloaded once on first use.
+    </p>
+    <div className="form-grid">
+      <Field label="Enable face recognition" hint="Downloads the embedding model on first use and accepts its license. Without this, matching uses the face-framing heuristic only.">
+        <FaceRecToggle s={s} />
+      </Field>
+      <Field label="ONNX Runtime library" hint={<>Path to <code>libonnxruntime.so</code> for your platform, if it is not on the default library path. Also settable with the <code>SEEKR_ORT_LIB</code> env var.</>}>
+        <TextSetting k="ort_lib_path" s={s} placeholder="/opt/onnxruntime/lib/libonnxruntime.so" />
+      </Field>
+      <Field label="Match threshold" hint="Lowest face similarity (0–1) reported as the same person. Lower finds more at the cost of false matches. Default 0.36; tune on your own images.">
+        <TextSetting k="face_match_threshold" s={s} placeholder="0.36" width={120} />
+      </Field>
+      <Field label="Model URL" hint="Optional: a different ONNX face-embedding model (112×112 input, 512-d output) to download instead of the default.">
+        <TextSetting k="face_model_url" s={s} />
+      </Field>
+    </div>
   </div>
 ));
+
+/** On/off toggle for the face_recognition setting ("on" / "off"). */
+function FaceRecToggle({ s }: { s: SettingsT }) {
+  const save = useSaveSettings();
+  const on = s.face_recognition === "on";
+  return (
+    <label className="row" style={{ gap: 8 }}>
+      <input type="checkbox" checked={on} onChange={(e) => save.mutate({ face_recognition: e.target.checked ? "on" : "off" })} />
+      <span className="small">{on ? "Enabled" : "Disabled"}</span>
+    </label>
+  );
+}
 
 export const Notifications = withSettings("Notifications", (s) => <NotificationsBody s={s} />);
 

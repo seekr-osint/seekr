@@ -281,6 +281,12 @@ func DHash(b []byte) string {
 	if err != nil {
 		return ""
 	}
+	return DHashImage(img)
+}
+
+// DHashImage computes the difference hash of an already-decoded image. It lets
+// callers hash a sub-image (such as a cropped face region) without re-encoding.
+func DHashImage(img image.Image) string {
 	r := img.Bounds()
 	if r.Dx() < 9 || r.Dy() < 8 {
 		return ""

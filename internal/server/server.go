@@ -25,6 +25,7 @@ import (
 	"github.com/seekr-osint/seekr/internal/config"
 	"github.com/seekr-osint/seekr/internal/scan/accounts"
 	"github.com/seekr-osint/seekr/internal/scan/email"
+	"github.com/seekr-osint/seekr/internal/scan/facerec"
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
 	"github.com/seekr-osint/seekr/internal/scan/netintel"
 	"github.com/seekr-osint/seekr/internal/scan/phone"
@@ -74,6 +75,12 @@ type Server struct {
 	monitorMu     sync.Mutex
 	ext           *extRuns
 	tiles         tileCache
+
+	// Lazily-built face-embedding recognizer (opt-in "recognize" build).
+	faceRecMu    sync.Mutex
+	faceRecInst  facerec.Recognizer
+	faceRecErr   error
+	faceRecTried bool
 }
 
 // New builds a server from config.
@@ -337,6 +344,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Delete("/", s.handleDeleteMedia)
 		r.Get("/similar", s.handleSimilarMedia)
 		r.Post("/analyze", s.handleAnalyzeMedia)
+		r.Post("/confirm", s.handleConfirmMedia)
 	})
 
 	r.Get("/monitors", s.handleListMonitors)
@@ -432,6 +440,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/leaks", s.handleToolLeaks)
 		r.Post("/image", s.handleToolImage)
 		r.Post("/reverse-image", s.handleToolReverseImage)
+		r.Post("/face-match", s.handleToolFaceMatch)
 		r.Get("/video", s.handleVideoStatus)
 		r.Post("/video", s.handleToolVideo)
 		r.Post("/document", s.handleToolDocument)
