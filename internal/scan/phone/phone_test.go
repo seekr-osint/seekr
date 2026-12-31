@@ -34,3 +34,12 @@ func TestLookup(t *testing.T) {
 		t.Errorf("short number should be invalid: %+v", r)
 	}
 }
+
+// A crafted number made the phone library panic (GHSA-374v-j3m9-frpm).
+func TestCraftedNumber(t *testing.T) {
+	for _, s := range []string{"5;phone-context=+1;tel:x", "+5;phone-context=+1;tel:x"} {
+		if res := Lookup(s, "DE"); res.Valid {
+			t.Errorf("%q should not be valid: %+v", s, res)
+		}
+	}
+}
