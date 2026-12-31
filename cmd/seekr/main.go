@@ -105,6 +105,27 @@ func main() {
 	}
 }
 
+// parseArgs parses flags that may stand before or after the positional
+// arguments, which it returns. The flag package alone stops at the first
+// positional argument and would leave later flags unread. Everything after
+// "--" is positional.
+func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		rest := fs.Args()
+		if used := len(args) - len(rest); used > 0 && args[used-1] == "--" {
+			return append(pos, rest...), nil
+		}
+		if len(rest) == 0 {
+			return pos, nil
+		}
+		pos, args = append(pos, rest[0]), rest[1:]
+	}
+}
+
 func loadConfig() (config.Config, error) {
 	cfg, err := config.Load()
 	if err != nil {
@@ -233,11 +254,15 @@ func scan(args []string) error {
 		fmt.Fprintln(os.Stderr, "usage: seekr scan [-json] [-all] [-services a,b] [-lists sherlock,maigret] <username>")
 		fs.PrintDefaults()
 	}
-	fs.Parse(args)
-	if fs.NArg() != 1 {
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
 		fs.Usage()
 		os.Exit(2)
 	}
+	username := pos[0]
 	hc, err := httpx.New(httpx.Options{Timeout: time.Duration(cfg.Scan.TimeoutSeconds) * time.Second, Proxy: cfg.Scan.Proxy, UserAgent: cfg.Scan.UserAgent})
 	if err != nil {
 		return err
@@ -284,7 +309,7 @@ func scan(args []string) error {
 		}
 	}
 	sc := &accounts.Scanner{Client: hc, Workers: cfg.Scan.Workers}
-	results := sc.Scan(context.Background(), fs.Arg(0), svcs)
+	results := sc.Scan(context.Background(), username, svcs)
 	if *asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -306,7 +331,7 @@ func scan(args []string) error {
 		fmt.Fprintf(tw, "%s\t%s\t%s\n", strings.ToUpper(strings.ReplaceAll(r.Status, "_", " ")), r.Service, detail)
 	}
 	tw.Flush()
-	fmt.Printf("\n%d of %d services have an account named %q\n", found, len(results), fs.Arg(0))
+	fmt.Printf("\n%d of %d services have an account named %q\n", found, len(results), username)
 	return nil
 }
 
@@ -500,14 +525,26 @@ func configCmd(args []string) error {
 	return nil
 }
 
+const tokenUsage = "usage: seekr token create [--read-only] [--user name] <name>"
+
 func tokenCmd(args []string) error {
 	fs := flag.NewFlagSet("token", flag.ExitOnError)
 	readOnly := fs.Bool("read-only", false, "only allow reading and lookups")
 	user := fs.String("user", "", "act as this user (default: an admin token without a user)")
-	if len(args) < 2 || args[0] != "create" {
-		return errors.New("usage: seekr token create [--read-only] [--user name] <name>")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, tokenUsage)
+		fs.PrintDefaults()
 	}
-	fs.Parse(args[2:])
+	if len(args) == 0 || args[0] != "create" {
+		return errors.New(tokenUsage)
+	}
+	pos, err := parseArgs(fs, args[1:])
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return errors.New(tokenUsage)
+	}
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
@@ -518,7 +555,7 @@ func tokenCmd(args []string) error {
 	}
 	defer st.Close()
 	ctx := context.Background()
-	t := store.APIToken{Name: args[1], Scope: store.ScopeWrite}
+	t := store.APIToken{Name: pos[0], Scope: store.ScopeWrite}
 	if *readOnly {
 		t.Scope = store.ScopeRead
 	}

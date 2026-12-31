@@ -8,6 +8,40 @@ import (
 	"time"
 )
 
+func TestMetricsToken(t *testing.T) {
+	e := newEnv(t, nil)
+	var got map[string]any
+	if code := e.do("PUT", "/api/settings", map[string]any{"metrics_token": "scrape-me"}, &got); code != http.StatusOK {
+		t.Fatalf("saving the token: %d %v", code, got)
+	}
+	if got["metrics_token_set"] != true || got["metrics_token"] != nil {
+		t.Fatalf("the token must be reported as set but not returned: %v", got)
+	}
+	e.server.Config.Auth.Enabled = true
+	for _, c := range []struct {
+		path, token string
+		want        int
+	}{
+		{"/metrics", "", http.StatusUnauthorized},
+		{"/metrics", "wrong", http.StatusUnauthorized},
+		{"/metrics", "scrape-me", http.StatusOK},
+		{"/api/people", "scrape-me", http.StatusUnauthorized},
+	} {
+		req, _ := http.NewRequest("GET", e.srv.URL+c.path, nil)
+		if c.token != "" {
+			req.Header.Set("Authorization", "Bearer "+c.token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != c.want {
+			t.Errorf("%s with token %q: %d, want %d", c.path, c.token, resp.StatusCode, c.want)
+		}
+	}
+}
+
 func TestHealthzAndMetrics(t *testing.T) {
 	e := newEnv(t, nil)
 

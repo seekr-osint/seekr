@@ -9,7 +9,7 @@ import type { Info, Settings as SettingsT, User } from "../lib/types";
 import { ACCENTS, ACCENT_SWATCH, getAccent, getThemeMode, setAccent, setThemeMode, type Accent, type ThemeMode } from "../lib/theme";
 import { formatDate } from "../lib/format";
 import { Alert, Badge, Button, Card, Dialog, ExtLink, Field, Loading, Segmented, Tabs, useConfirm, useToast } from "../components/ui";
-import { AIAgent, AuditLog, Automation, Exports, HealthTable, Integrations, MCPSetup, Notifications, SiteLists, Tokens } from "./SettingsExtra";
+import { AIAgent, AuditLog, Automation, Exports, HealthTable, Integrations, MCPSetup, Metrics, Notifications, SiteLists, Tokens } from "./SettingsExtra";
 import { useInfo } from "../App";
 import { useServices } from "./person/AccountsTab";
 import { RegionSelect } from "../components/RegionSelect";
@@ -59,6 +59,7 @@ export default function Settings() {
             <Integrations />
             <Notifications />
             <Automation />
+            <Metrics />
           </>
         )}
         {tab === "access" && i && (
