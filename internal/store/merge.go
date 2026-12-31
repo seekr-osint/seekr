@@ -161,6 +161,19 @@ func (s *Store) MergePeople(ctx context.Context, keepID, otherID string) error {
 		`DELETE FROM items WHERE person_id = ?2 AND EXISTS (SELECT 1 FROM items k WHERE k.person_id = ?1
 			AND k.kind = items.kind AND lower(k.value) = lower(items.value))`,
 		`UPDATE items SET person_id = ?1 WHERE person_id = ?2`,
+		// duplicate accounts are dropped, but their history and videos are kept
+		`UPDATE OR IGNORE account_avatars SET account_id = (SELECT k.id FROM accounts k JOIN accounts o ON k.service = o.service AND k.username = o.username WHERE k.person_id = ?1 AND o.person_id = ?2 AND o.id = account_avatars.account_id)
+			WHERE account_id IN (SELECT o.id FROM accounts o JOIN accounts k ON k.service = o.service AND k.username = o.username WHERE o.person_id = ?2 AND k.person_id = ?1)`,
+		`UPDATE OR IGNORE account_snapshots SET account_id = (SELECT k.id FROM accounts k JOIN accounts o ON k.service = o.service AND k.username = o.username WHERE k.person_id = ?1 AND o.person_id = ?2 AND o.id = account_snapshots.account_id)
+			WHERE account_id IN (SELECT o.id FROM accounts o JOIN accounts k ON k.service = o.service AND k.username = o.username WHERE o.person_id = ?2 AND k.person_id = ?1)`,
+		// a picture that both had is stored once
+		`UPDATE account_snapshots SET avatar_id = COALESCE((SELECT n.id FROM account_avatars o JOIN account_avatars n ON n.sha256 = o.sha256
+			WHERE o.id = account_snapshots.avatar_id AND n.account_id = account_snapshots.account_id), avatar_id)
+			WHERE avatar_id <> '' AND account_id IN (SELECT id FROM accounts WHERE person_id = ?1)`,
+		`UPDATE OR IGNORE channel_jobs SET account_id = (SELECT k.id FROM accounts k JOIN accounts o ON k.service = o.service AND k.username = o.username WHERE k.person_id = ?1 AND o.person_id = ?2 AND o.id = channel_jobs.account_id)
+			WHERE account_id IN (SELECT o.id FROM accounts o JOIN accounts k ON k.service = o.service AND k.username = o.username WHERE o.person_id = ?2 AND k.person_id = ?1)`,
+		`UPDATE OR IGNORE channel_videos SET account_id = (SELECT k.id FROM accounts k JOIN accounts o ON k.service = o.service AND k.username = o.username WHERE k.person_id = ?1 AND o.person_id = ?2 AND o.id = channel_videos.account_id)
+			WHERE account_id IN (SELECT o.id FROM accounts o JOIN accounts k ON k.service = o.service AND k.username = o.username WHERE o.person_id = ?2 AND k.person_id = ?1)`,
 		`DELETE FROM accounts WHERE person_id = ?2 AND EXISTS (SELECT 1 FROM accounts k WHERE k.person_id = ?1
 			AND k.service = accounts.service AND k.username = accounts.username)`,
 		`UPDATE accounts SET person_id = ?1 WHERE person_id = ?2`,

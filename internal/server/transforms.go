@@ -262,6 +262,7 @@ func (t *transformRun) account(ctx context.Context, res accounts.Result) {
 	t.known["account\x00"+strings.ToLower(a.Service+" "+a.Username)] = true
 	if err := t.s.Store.UpsertAccount(ctx, &a); err == nil {
 		t.Accounts = append(t.Accounts, a)
+		t.s.keepAvatars(ctx, []store.Account{a})
 		t.queue = append(t.queue, transformInput{Kind: "account", Account: &a})
 	}
 }
@@ -449,6 +450,7 @@ func (s *Server) handleMerge(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	s.removeDeletedVideos(r.Context())
 	d, err := s.Store.GetPersonDetail(r.Context(), keep)
 	if err != nil {
 		s.writeStoreError(w, err)

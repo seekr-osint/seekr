@@ -172,6 +172,7 @@ func (s *Server) handleTestNotification(w http.ResponseWriter, r *http.Request) 
 
 // StartMonitors runs due monitors every minute until ctx ends.
 func (s *Server) StartMonitors(ctx context.Context) {
+	s.lifetime = ctx
 	sys := WithActor(ctx, &Actor{Name: "monitor", Via: "system", Scope: store.ScopeWrite, Admin: true})
 	go func() {
 		t := time.NewTicker(time.Minute)
@@ -182,6 +183,8 @@ func (s *Server) StartMonitors(ctx context.Context) {
 			if err != nil {
 				s.Log.Warn("listing due monitors failed", "err", err)
 			}
+			s.startDueChannelJobs(sys)
+			s.removeDeletedVideos(sys)
 			for _, m := range due {
 				if ctx.Err() != nil {
 					return
@@ -248,12 +251,17 @@ func (s *Server) runMonitor(ctx context.Context, id string) ([]store.Alert, erro
 			if m.State["exists"] == false {
 				diffs = append(diffs, "profile exists again")
 			}
+			updated := resultToAccount(a.PersonID, res)
+			updated.Status = a.Status
+			err = s.Store.UpsertAccount(ctx, &updated)
+			// Many sites keep the address when the picture changes.
+			if err == nil && s.keepAvatar(ctx, updated) && m.State["avatar_url"] == state["avatar_url"] {
+				diffs = append(diffs, "new profile picture (see the profile history)")
+			}
 			if len(diffs) > 0 {
 				change(a.Service+" profile of "+a.Username+" changed", strings.Join(diffs, "\n"), a.URL)
 			}
-			updated := resultToAccount(a.PersonID, res)
-			updated.Status = a.Status
-			return s.Store.UpsertAccount(ctx, &updated)
+			return err
 		case store.MonitorUsername:
 			results := s.scannerWith(cs.HTTP).Scan(ctx, m.Target, s.services().Services())
 			var found []string
@@ -265,7 +273,9 @@ func (s *Server) runMonitor(ctx context.Context, id string) ([]store.Alert, erro
 					if m.PersonID != "" {
 						a := resultToAccount(m.PersonID, res)
 						a.Status = store.AccountFound
-						s.Store.UpsertAccount(ctx, &a)
+						if s.Store.UpsertAccount(ctx, &a) == nil {
+							s.keepAvatars(ctx, []store.Account{a})
+						}
 					}
 				}
 			}

@@ -39,12 +39,15 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
   Each one records where it came from, a confidence level and optional start/end dates.
   Emails, phone numbers, IPs and domains can be looked up in place, and the result is stored
   with the identifier.
-- **Accounts**: scan a username on 38 built-in services, plus over a thousand more from the
+- **Accounts**: scan a username on 40 built-in services, plus over a thousand more from the
   [site lists](#site-lists-sherlock-maigret-whatsmyname) of Sherlock, Maigret and
   WhatsMyName if you enable them. Found accounts wait for you to
   confirm or reject them. Rejected accounts are not suggested again. When you re-check an
   account, seekr keeps a history of every profile change, including display name, bio,
-  picture and fields. You can save profile pictures to the person's media.
+  picture and fields. It also keeps a copy of each profile picture, so old pictures stay
+  visible after they are replaced (Settings turns this off). You can save profile pictures to
+  the person's media. For YouTube accounts seekr can
+  [download the channel's videos](#channel-videos).
 - **Relations** between people (partner, family, colleague, "alias of", …) and
   **organizations** with roles and dates.
 - **Media gallery** per person: upload images, add them from a URL or save them from accounts,
@@ -510,6 +513,31 @@ Things to know:
 - Videos can be up to 60 minutes and 500 MB. The file is deleted after the analysis. The
   pictures and the sound go to the API providers you set up.
 - Speakers and places are conclusions of a model from a few still pictures: verify them.
+
+### Channel videos
+
+The film icon on a YouTube account opens *Download videos*. It keeps the newest videos of the
+channel on the server, once or automatically for new uploads (off by default). It needs yt-dlp
+and works best with ffmpeg; see [Video analysis](#video-analysis). Set the limits per account:
+
+| Option | Default | Range |
+| --- | --- | --- |
+| Newest videos to look at | 10 | 1–500 |
+| Size per video | 200 MB | 1–10,000 MB |
+| Size of all videos of the account | 2,000 MB | 1–1,000,000 MB |
+| Length per video | 30 minutes | 1–1,440 minutes |
+| Quality | 720p | sound only, 360p, 480p, 720p, 1080p |
+| Uploaded since | any date | |
+| Shorts | left out | |
+| Check for new videos | every 24 hours, when switched on | 6–720 hours |
+
+All accounts together may use 10 GB, which you can change in Settings, and seekr always leaves
+1 GB free on the disk (not checked on Windows). When a total limit is reached the download stops; older videos are never
+deleted to make room. A video you delete is not downloaded again.
+
+The files are in `videos/` in the data folder, not in the database. **Backups and exports do
+not contain them**, so copy that folder yourself if you need it. Deleting the account or the
+person deletes its videos.
 
 ### Custom account services
 

@@ -175,6 +175,10 @@ type AccountSnapshot struct {
 	AvatarURL   string  `json:"avatar_url"`
 	Data        JSONMap `json:"data"`
 	TakenAt     string  `json:"taken_at"`
+	// AvatarID is the stored copy of the profile picture, "" when there is
+	// none. AvatarSavedAt is when that copy was first downloaded.
+	AvatarID      string `json:"avatar_id,omitempty"`
+	AvatarSavedAt string `json:"avatar_saved_at,omitempty"`
 }
 
 // Relation links two people (e.g. partner, sibling, colleague).

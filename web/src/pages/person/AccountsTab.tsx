@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Bell, Camera, Check, History, ImagePlus, Plus, RefreshCw, ScanSearch, Trash, Users, X } from "lucide-react";
+import { Bell, Camera, Check, Clapperboard, History, ImagePlus, Plus, RefreshCw, ScanSearch, Trash, Users, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { api, enc, errorMessage } from "../../lib/api";
+import { api, enc, errorMessage, snapshotAvatarUrl } from "../../lib/api";
 import { SourcePicker } from "../../components/sources";
 import type { Account, AccountSnapshot, AccountStatus, PersonDetail, ScanResult, SavedImage } from "../../lib/types";
 import { fieldLabel, formatDateTime, formatField, relativeTime } from "../../lib/format";
 import { Alert, Avatar, Badge, Button, Dialog, Empty, ExtLink, Field, Loading, Segmented, useConfirm, useToast } from "../../components/ui";
 import { useRefreshPerson } from "./PersonPage";
 import { MonitorDialog } from "../Alerts";
+import { ChannelVideosDialog, isYouTube } from "./ChannelVideos";
 import { CaptureDialog } from "../../components/evidence";
 
 type Filter = "active" | AccountStatus | "all";
@@ -138,6 +139,7 @@ function AccountCard({ account: a, personId }: { account: Account; personId: str
   const toast = useToast();
   const confirm = useConfirm();
   const [history, setHistory] = useState(false);
+  const [videos, setVideos] = useState(false);
   const [watching, setWatching] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const onErr = (e: unknown) => toast(errorMessage(e), true);
@@ -222,6 +224,7 @@ function AccountCard({ account: a, personId }: { account: Account; personId: str
           />
         )}
         <Button size="sm" variant="ghost" iconOnly icon={<History />} title="Profile history" onClick={() => setHistory(true)} />
+        {isYouTube(a) && <Button size="sm" variant="ghost" iconOnly icon={<Clapperboard />} title="Download videos" onClick={() => setVideos(true)} />}
         <Button size="sm" variant="ghost" iconOnly icon={<Bell />} title="Watch for profile changes" onClick={() => setWatching(true)} />
         {a.url && <Button size="sm" variant="ghost" iconOnly icon={<Camera />} title="Capture profile page as evidence" onClick={() => setCapturing(true)} />}
         {watching && (
@@ -241,6 +244,7 @@ function AccountCard({ account: a, personId }: { account: Account; personId: str
           }}
         />
       </div>
+      {videos && <ChannelVideosDialog account={a} onClose={() => setVideos(false)} />}
       {history && <HistoryDialog account={a} onClose={() => setHistory(false)} />}
     </div>
   );
@@ -248,6 +252,8 @@ function AccountCard({ account: a, personId }: { account: Account; personId: str
 
 function HistoryDialog({ account, onClose }: { account: Account; onClose: () => void }) {
   const q = useQuery({ queryKey: ["account-history", account.id], queryFn: () => api.get<AccountSnapshot[]>(`/accounts/${enc(account.id)}/history`) });
+  // Pictures that differ, newest first.
+  const pictures = (q.data ?? []).filter((s, i, all) => s.avatar_id && all.findIndex((x) => x.avatar_id === s.avatar_id) === i);
   return (
     <Dialog title={`${account.service} · ${account.username}: history`} onClose={onClose} wide>
       {q.isLoading ? (
@@ -258,11 +264,29 @@ function HistoryDialog({ account, onClose }: { account: Account; onClose: () => 
         <p className="muted">No snapshots yet.</p>
       ) : (
         <div className="stack">
-          <p className="muted small">A snapshot is stored every time a check finds a changed profile.</p>
+          <p className="muted small">A snapshot is stored every time a check finds a changed profile, with a copy of the profile picture.</p>
+          {pictures.length > 0 && (
+            <div>
+              <h3 style={{ margin: "0 0 8px" }}>Profile pictures ({pictures.length})</h3>
+              <div className="row wrap" style={{ gap: 12 }}>
+                {pictures.map((s) => (
+                  <a key={s.avatar_id} href={snapshotAvatarUrl(account.id, s.avatar_id!)} target="_blank" rel="noopener noreferrer" className="small muted" style={{ width: 110 }}>
+                    <img
+                      src={snapshotAvatarUrl(account.id, s.avatar_id!)}
+                      alt={`Profile picture saved ${formatDateTime(s.avatar_saved_at)}`}
+                      loading="lazy"
+                      style={{ width: 110, height: 110, objectFit: "cover", borderRadius: 8, display: "block", marginBottom: 4 }}
+                    />
+                    since {formatDateTime(s.avatar_saved_at)}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
           {q.data!.map((s) => (
             <div key={s.id} className="card card-body stack-sm">
               <div className="row">
-                <Avatar name={account.service} url={s.avatar_url || undefined} size="sm" />
+                <Avatar name={account.service} url={s.avatar_id ? snapshotAvatarUrl(account.id, s.avatar_id) : s.avatar_url || undefined} size="sm" />
                 <strong>{s.display_name || account.username}</strong>
                 <span className="spacer" />
                 <span className="faint small">{formatDateTime(s.taken_at)}</span>

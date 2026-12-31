@@ -506,6 +506,7 @@ func (s *Server) handleImportResults(w http.ResponseWriter, r *http.Request) {
 // storeImported saves accounts (as found, waiting for review) and
 // identifiers (as suggestions) from another tool to a person.
 func (s *Server) storeImported(ctx context.Context, personID string, res importedResults, from, source string) (nAcc, nItems int) {
+	var kept []store.Account
 	hostService := s.hostServiceMap()
 	for _, a := range res.accounts {
 		a.PersonID, a.Status = personID, store.AccountFound
@@ -527,8 +528,10 @@ func (s *Server) storeImported(ctx context.Context, personID string, res importe
 		a.Data["imported_from"] = from
 		if err := s.Store.UpsertAccount(ctx, &a); err == nil {
 			nAcc++
+			kept = append(kept, a)
 		}
 	}
+	s.keepAvatars(ctx, kept)
 	for _, it := range res.items {
 		it.PersonID, it.Status, it.Source = personID, store.ItemSuggested, source
 		if it.Confidence == 0 {

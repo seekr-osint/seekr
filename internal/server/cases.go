@@ -190,6 +190,7 @@ func (s *Server) handlePurgeCase(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	s.removeDeletedVideos(ctx)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted_people": n})
 }
 

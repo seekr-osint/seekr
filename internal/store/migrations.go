@@ -422,6 +422,55 @@ CREATE TABLE case_tasks (
 );
 CREATE INDEX case_tasks_case ON case_tasks(case_id, done, created_at);
 `,
+	// v14: the profile pictures themselves, not only their addresses, and the
+	// videos downloaded from channels. Video files are kept outside the
+	// database; triggers queue the files of deleted rows (also of those
+	// deleted with their account or person) so the server can remove them.
+	`
+CREATE TABLE account_avatars (
+	id         TEXT PRIMARY KEY,
+	account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+	sha256     TEXT NOT NULL,
+	mime       TEXT NOT NULL,
+	data       BLOB NOT NULL,
+	created_at TEXT NOT NULL,
+	UNIQUE(account_id, sha256)
+);
+ALTER TABLE account_snapshots ADD COLUMN avatar_id TEXT NOT NULL DEFAULT '';
+CREATE TABLE channel_jobs (
+	account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+	options    TEXT NOT NULL DEFAULT '{}',
+	auto       INTEGER NOT NULL DEFAULT 0,
+	last_run   TEXT NOT NULL DEFAULT '',
+	last_note  TEXT NOT NULL DEFAULT '',
+	last_error TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE channel_videos (
+	id         TEXT PRIMARY KEY,
+	account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+	video_id   TEXT NOT NULL,
+	title      TEXT NOT NULL DEFAULT '',
+	url        TEXT NOT NULL DEFAULT '',
+	seconds    REAL NOT NULL DEFAULT 0,
+	uploaded   TEXT NOT NULL DEFAULT '',
+	status     TEXT NOT NULL,
+	note       TEXT NOT NULL DEFAULT '',
+	file       TEXT NOT NULL DEFAULT '',
+	size       INTEGER NOT NULL DEFAULT 0,
+	sha256     TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	UNIQUE(account_id, video_id)
+);
+CREATE TABLE deleted_video_files (file TEXT PRIMARY KEY);
+CREATE TRIGGER channel_videos_deleted AFTER DELETE ON channel_videos WHEN OLD.file <> ''
+BEGIN
+	INSERT OR IGNORE INTO deleted_video_files (file) VALUES (OLD.file);
+END;
+CREATE TRIGGER channel_videos_cleared AFTER UPDATE OF file ON channel_videos WHEN OLD.file <> '' AND NEW.file <> OLD.file
+BEGIN
+	INSERT OR IGNORE INTO deleted_video_files (file) VALUES (OLD.file);
+END;
+`,
 }
 
 // dataMigrations run after the SQL of the migration with the same version,

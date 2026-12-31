@@ -82,12 +82,34 @@ type Server struct {
 	monitorMu     sync.Mutex
 	ext           *extRuns
 	tiles         tileCache
+	channels      channelRuns
+	background    sync.WaitGroup // work that outlives its request
+
+	// lifetime ends when the server shuts down; long downloads stop with it.
+	lifetime context.Context
+
+	// VideosDir holds the videos downloaded from channels.
+	VideosDir string
 
 	// Lazily-built face-embedding recognizer (opt-in "recognize" build).
 	faceRecMu    sync.Mutex
 	faceRecInst  facerec.Recognizer
 	faceRecErr   error
 	faceRecTried bool
+}
+
+// Finish waits for background work such as keeping profile pictures, but not
+// longer than d. Call it before closing the store.
+func (s *Server) Finish(d time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		s.background.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(d):
+	}
 }
 
 // New builds a server from config.
@@ -119,11 +141,15 @@ func New(st *store.Store, cfg config.Config, version string, frontend fs.FS) (*S
 		TempMail: &tools.TempMail{HTTP: hc},
 		builtin:  builtin,
 		registry: builtin,
+		lifetime: context.Background(),
 	}
 	if dir, err := config.Dir(); err == nil {
 		s.ServicesFile = filepath.Join(dir, "services.json")
 		s.SiteListsDir = filepath.Join(dir, "sitelists")
 		s.BrowserProfilesDir = filepath.Join(dir, "browser-profiles")
+	}
+	if dir, err := cfg.ResolvedDataDir(); err == nil {
+		s.VideosDir = filepath.Join(dir, "videos")
 	}
 	s.Search = s.newSearch(hc)
 	st.InterruptAgentRuns(context.Background())
@@ -350,6 +376,15 @@ func (s *Server) routes(r chi.Router) {
 		r.Post("/refresh", s.handleRefreshAccount)
 		r.Get("/history", s.handleAccountHistory)
 		r.Post("/save-avatar", s.handleSaveAccountAvatar)
+		r.Get("/avatars/{aid}", s.handleAccountAvatar)
+		r.Route("/videos", func(r chi.Router) {
+			r.Get("/", s.handleChannelVideos)
+			r.Put("/", s.handleSaveChannelJob)
+			r.Post("/run", s.handleRunChannelJob)
+			r.Post("/stop", s.handleStopChannelJob)
+			r.Get("/{vid}/file", s.handleChannelVideoFile)
+			r.Delete("/{vid}", s.handleRemoveChannelVideo)
+		})
 	})
 	r.Route("/relations/{id}", func(r chi.Router) {
 		r.Use(s.ownerAccess("relation"))

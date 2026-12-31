@@ -87,6 +87,43 @@ export interface AccountSnapshot {
   avatar_url: string;
   data: Record<string, unknown>;
   taken_at: string;
+  /** Stored copy of the profile picture, when there is one. */
+  avatar_id?: string;
+  avatar_saved_at?: string;
+}
+
+export interface ChannelOptions {
+  max_videos: number;
+  max_mb: number;
+  max_total_mb: number;
+  max_minutes: number;
+  quality: string;
+  since: string;
+  shorts: boolean;
+  every_hours: number;
+}
+
+export interface ChannelVideo {
+  id: string;
+  video_id: string;
+  title: string;
+  url: string;
+  duration_seconds: number;
+  uploaded: string;
+  status: "saved" | "skipped" | "removed";
+  note: string;
+  size: number;
+  sha256: string;
+  created_at: string;
+}
+
+export interface ChannelState {
+  job: { options: ChannelOptions; auto: boolean; last_run: string; last_note: string; last_error: string };
+  videos: ChannelVideo[];
+  run: { state: string; done: number; total: number } | null;
+  channel_url: string;
+  yt_dlp: boolean;
+  ffmpeg: boolean;
 }
 
 export interface RelationView {
@@ -345,6 +382,7 @@ export interface MapData {
 export interface Settings {
   phone_region: string;
   graph_physics: boolean;
+  avatar_history: boolean;
   [key: string]: string | boolean;
 }
 

@@ -141,6 +141,7 @@ func (s *Server) handleDeletePerson(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	s.removeDeletedVideos(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -446,6 +447,7 @@ func (s *Server) handleScanPerson(w http.ResponseWriter, r *http.Request) {
 	}
 	svcs := s.selectServicesFrom(body.Services, body.Sources)
 	results := s.scannerFor(ctx, personID).Scan(ctx, body.Username, svcs)
+	var found []store.Account
 	for _, res := range results {
 		if res.Status != accounts.StatusFound {
 			continue
@@ -455,7 +457,9 @@ func (s *Server) handleScanPerson(w http.ResponseWriter, r *http.Request) {
 			s.writeStoreError(w, err)
 			return
 		}
+		found = append(found, a)
 	}
+	s.keepAvatars(ctx, found)
 	// Remember the username as an identifier.
 	items, _ := s.Store.ListItems(ctx, personID)
 	known := false
@@ -548,6 +552,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	s.removeDeletedVideos(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -572,6 +577,7 @@ func (s *Server) handleRefreshAccount(w http.ResponseWriter, r *http.Request) {
 			s.writeStoreError(w, err)
 			return
 		}
+		s.keepAvatar(ctx, updated)
 		writeJSON(w, http.StatusOK, map[string]any{"status": res.Status, "account": updated})
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{"status": res.Status, "error": res.Error, "account": a})

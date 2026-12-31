@@ -200,8 +200,27 @@ function Lookups() {
           <input type="checkbox" checked={q.data.graph_physics} onChange={(e) => save.mutate({ graph_physics: e.target.checked })} />
           Animate the graph (physics simulation). Turn off for large databases.
         </label>
+        <label className="row">
+          <input type="checkbox" checked={q.data.avatar_history} onChange={(e) => save.mutate({ avatar_history: e.target.checked })} />
+          Keep a copy of every profile picture when accounts are checked, so replaced pictures stay in the profile history.
+        </label>
+        <Field label="Disk space for downloaded channel videos (MB)" hint="For the videos of all accounts together. Empty = 10240 MB, 0 = no limit. Limits per account are set in the account's video dialog.">
+          <VideoStorageSetting value={String(q.data.video_storage_limit ?? "")} onSave={(v) => save.mutate({ video_storage_limit: v })} />
+        </Field>
       </div>
     </Card>
+  );
+}
+
+function VideoStorageSetting({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(value);
+  return (
+    <div className="row">
+      <input className="input" type="number" min={0} style={{ width: 140 }} value={v} placeholder="10240" onChange={(e) => setV(e.target.value)} />
+      <Button disabled={v === value} onClick={() => onSave(v)}>
+        Save
+      </Button>
+    </div>
   );
 }
 

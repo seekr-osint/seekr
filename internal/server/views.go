@@ -223,7 +223,7 @@ func (s *Server) handleMap(w http.ResponseWriter, r *http.Request) {
 // settingKeys lists the settings stored in the database. Secret settings
 // are never returned; the API reports only whether they are set.
 var settingKeys = map[string]bool{
-	"github_token": true, "phone_region": true, "graph_physics": true,
+	"github_token": true, "phone_region": true, "graph_physics": true, "avatar_history": true,
 	// notifications
 	"webhook_url": true, "smtp_host": true, "smtp_port": true, "smtp_user": true,
 	"smtp_password": true, "smtp_from": true, "smtp_to": true,
@@ -234,7 +234,8 @@ var settingKeys = map[string]bool{
 	"ai_base_url": true, "ai_api_key": true, "ai_model": true, "ai_max_steps": true,
 	"ai_run_token_limit": true, "ai_token_limit": true, "ai_token_period": true,
 	// video analysis
-	"ai_vision_model": true, "ai_transcribe_model": true, "ai_transcribe_url": true, "ai_transcribe_key": true,
+	"video_storage_limit": true, // MB for all downloaded channel videos; 0 = no limit
+	"ai_vision_model":     true, "ai_transcribe_model": true, "ai_transcribe_url": true, "ai_transcribe_key": true,
 	// reverse image search
 	"vision_search_key": true, "vision_search_limit": true, "vision_search_period": true,
 	// in-case face recognition (opt-in "recognize" build)
@@ -262,9 +263,9 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	out := map[string]any{"graph_physics": all["graph_physics"] != "false"}
+	out := map[string]any{"graph_physics": all["graph_physics"] != "false", "avatar_history": all["avatar_history"] != "false"}
 	for k := range settingKeys {
-		if k == "graph_physics" {
+		if k == "graph_physics" || k == "avatar_history" {
 			continue
 		}
 		if secretSettings[k] {
