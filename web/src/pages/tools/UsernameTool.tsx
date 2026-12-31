@@ -4,6 +4,7 @@ import { api, enc } from "../../lib/api";
 import type { ScanResult } from "../../lib/types";
 import { ScanResultsView } from "../../components/results";
 import { SaveToPerson, ToolForm, ToolPage, ToolResult, useLookup } from "../../components/tool";
+import { EpicLookupLink } from "../../components/epic";
 import { SourcePicker } from "../../components/sources";
 
 export default function UsernameTool() {
@@ -27,6 +28,11 @@ export default function UsernameTool() {
         loading={q.isFetching}
       />
       <SourcePicker value={sources} onChange={setSources} />
+      {value.trim() && (
+        <div>
+          <EpicLookupLink username={value} />
+        </div>
+      )}
       <ToolResult q={q}>
         {(results) => (
           <div className="stack-sm">

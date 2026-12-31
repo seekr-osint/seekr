@@ -7,6 +7,7 @@ import type { Item, PersonDetail } from "../../lib/types";
 import { KIND_META, LOOKUP_KINDS } from "../../lib/kinds";
 import { formatDate, relativeTime } from "../../lib/format";
 import { Badge, Button, CopyButton, Dialog, Empty, Field, useConfirm, useToast } from "../../components/ui";
+import { EpicLookupLink } from "../../components/epic";
 import { LookupView } from "../../components/results";
 import { WalletLookupView, type WalletLookup } from "../../components/wallet";
 import { useRefreshPerson } from "./PersonPage";
@@ -170,6 +171,7 @@ function ItemRow({ item, personId, onEdit }: { item: Item; personId: string; onE
               {hasLookup ? "Refresh" : "Look up"}
             </Button>
           )}
+          {item.kind === "username" && <EpicLookupLink username={item.value} compact />}
           {EXTERNAL_KINDS[item.kind] && (
             <Link
               className="btn ghost sm icon"

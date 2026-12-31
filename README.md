@@ -42,7 +42,8 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 - **Accounts**: scan a username on 40 built-in services, plus over a thousand more from the
   [site lists](#site-lists-sherlock-maigret-whatsmyname) of Sherlock, Maigret and
   WhatsMyName if you enable them. Found accounts wait for you to
-  confirm or reject them. Rejected accounts are not suggested again. When you re-check an
+  confirm or reject them. Epic Games has no public check, so usernames have a link that copies
+  the name and opens epic-lookup.com for a search by hand. Rejected accounts are not suggested again. When you re-check an
   account, seekr keeps a history of every profile change, including display name, bio,
   picture and fields. It also keeps a copy of each profile picture, so old pictures stay
   visible after they are replaced (Settings turns this off). You can save profile pictures to
