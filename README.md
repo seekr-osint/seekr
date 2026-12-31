@@ -596,6 +596,13 @@ clients keeps working as before.
 The model provider receives what the agent reads: the person's report and the pages and
 lookup results it fetches. Pick a provider you trust with the case, or a local model.
 
+## Backups
+
+Settings → Data can back up the database every few hours into a folder and keep only the
+newest copies (7 by default). Set a passphrase there; the copies are encrypted with it, and
+`seekr restore <file>` brings one back. The folder defaults to `backups/` in the data folder.
+Keep the passphrase somewhere other than the database, because a copy without it is useless.
+
 ## Security
 
 seekr is meant to run on your own machine.
@@ -623,6 +630,25 @@ seekr is meant to run on your own machine.
   (site URLs and match rules) and run no code.
 - Purging a case deletes its people and everything attached to them. Retention dates make
   seekr remind you when a case is due.
+- Secrets stored in the settings (API keys, webhook URLs, the OIDC client secret, the backup
+  passphrase, the metrics token) are encrypted with AES-256-GCM before they reach the database.
+  The key is `secret.key` next to `config.toml`, created with mode 0600. Copy it with the
+  database when you move seekr to another machine; without it those values cannot be read.
+  This protects the stored values only, not the rest of the database.
+- Two-factor login (TOTP, Settings → Access & AI) works with any authenticator app. Each
+  account gets recovery codes at setup. An admin can reset a user's second factor, and can
+  set a new password for a user, which signs that user out everywhere.
+- Single sign-on (OpenID Connect, Settings → Access & AI) uses the authorization code flow
+  with PKCE. The ID token is checked for issuer, audience, expiry and nonce. The token is
+  read directly from the provider over TLS, so its signature is not checked. Accounts are
+  matched by username; SSO never creates admins. Restrict it to one email domain if your
+  provider has many users.
+- `/healthz` (public) reports whether the database answers and whether the monitor
+  scheduler is running. `/metrics` is Prometheus text for admins, or for a scraper that
+  sends `Authorization: Bearer <metrics_token>` (set `metrics_token` in Settings).
+- Files attached to people and cases are stored in the database, and the agent can read
+  them. Uploads are limited to 50 MB each; zip archives are read with entry-count and size
+  limits, and their text is extracted (PDF, Word, plain text).
 
 ## Migrating from the old seekr
 
