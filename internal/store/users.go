@@ -104,11 +104,18 @@ func (s *Store) GetSetting(ctx context.Context, key, def string) string {
 	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, key).Scan(&v); err != nil {
 		return def
 	}
-	return v
+	return s.settingValue(key, v)
 }
 
 // SetSetting stores a setting value.
 func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	if IsSecretSetting(key) && value != "" {
+		sealed, err := s.SealSecret(value)
+		if err != nil {
+			return err
+		}
+		value = sealed
+	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
 	return err
 }
@@ -126,7 +133,7 @@ func (s *Store) AllSettings(ctx context.Context) (map[string]string, error) {
 		if err := rows.Scan(&k, &v); err != nil {
 			return nil, err
 		}
-		out[k] = v
+		out[k] = s.settingValue(k, v)
 	}
 	return out, rows.Err()
 }

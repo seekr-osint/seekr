@@ -85,6 +85,10 @@ type Server struct {
 
 // New builds a server from config.
 func New(st *store.Store, cfg config.Config, version string, frontend fs.FS) (*Server, error) {
+	// Credentials stored in plain text by older versions are sealed now.
+	if err := st.EncryptLegacySecrets(context.Background()); err != nil {
+		return nil, fmt.Errorf("seal stored credentials: %w", err)
+	}
 	hc, err := httpx.New(httpx.Options{
 		Timeout:   time.Duration(cfg.Scan.TimeoutSeconds) * time.Second,
 		Proxy:     cfg.Scan.Proxy,

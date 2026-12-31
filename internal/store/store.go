@@ -24,7 +24,8 @@ var ErrSchemaTooNew = errors.New("database was created by a newer version of see
 
 // Store wraps the SQLite database.
 type Store struct {
-	db *sql.DB
+	db   *sql.DB
+	ring keyring
 }
 
 // Open opens (and migrates) the database at path. Use ":memory:" for tests.
