@@ -11,21 +11,25 @@
 #                  is then about 1.5 GB larger. The docker workflow publishes it
 #                  with the tag suffix -full.
 
-FROM node:22-alpine AS web
+# The web interface is the same for every platform, so it is built once on the
+# build machine. npm can hang under emulation.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.25-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build
 ARG VERSION=dev
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /seekr ./cmd/seekr
+RUN CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-$(go env GOARCH)}" go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /seekr ./cmd/seekr
 
 # The Go-based tools, cross-compiled on the build machine (fast even for arm64).
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS gotools
@@ -79,7 +83,8 @@ RUN if [ "$WITH_TOOLS" = "1" ]; then \
       python3 -m venv /opt/uv && /opt/uv/bin/pip install --no-cache-dir uv && ln -s /opt/uv/bin/uv /usr/local/bin/uv; \
       failed=""; \
       for t in sherlock-project maigret holehe ghunt; do uv tool install "$t" || failed="$failed $t"; done; \
-      uv tool install git+https://github.com/laramies/theHarvester.git || failed="$failed theHarvester"; \
+      # theHarvester needs a newer Python than Debian has; uv downloads it. \
+      uv tool install --python 3.14 git+https://github.com/laramies/theHarvester.git || failed="$failed theHarvester"; \
       # SpiderFoot is not on PyPI and pins old libraries: give it Python 3.11. \
       if git clone --depth 1 https://github.com/smicallef/spiderfoot.git /opt/spiderfoot \
          && uv venv --python 3.11 /opt/spiderfoot/.venv \
