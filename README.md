@@ -263,7 +263,7 @@ the default config. You can also change most options under Settings → Server.
 listen = "127.0.0.1:8569"
 
 [general]
-browser = false
+browser = true    # open the web interface on start
 data_dir = ""
 
 [auth]
@@ -271,7 +271,7 @@ enabled = false
 
 [scan]
 workers = 16
-timeout_seconds = 15
+timeout_seconds = 12
 proxy = ""        # e.g. socks5://127.0.0.1:9050 to route lookups through Tor
 user_agent = ""
 jitter_ms = 0     # random delay of up to this many ms before each request
@@ -681,7 +681,7 @@ seekr is meant to run on your own machine.
   provider has many users.
 - `/healthz` (public) reports whether the database answers and whether the monitor
   scheduler is running. `/metrics` is Prometheus text for admins, or for a scraper that
-  sends `Authorization: Bearer <metrics_token>` (set `metrics_token` in Settings).
+  sends `Authorization: Bearer <metrics_token>` (set the token under Settings → Integrations & alerts).
 - Files attached to people and cases are stored in the database, and the agent can read
   them. Uploads are limited to 50 MB each; zip archives are read with entry-count and size
   limits, and their text is extracted (PDF, Word, plain text).
