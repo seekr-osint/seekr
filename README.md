@@ -666,6 +666,52 @@ a person with typed identifiers:
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Feedback and contact
+
+We would love to hear what you think of seekr and where it could be better. For bugs and
+feature requests, please [open an issue](https://github.com/seekr-osint/seekr/issues). For
+anything else, including legal questions, write to
+[seekr-osint@proton.me](mailto:seekr-osint@proton.me).
+
+## Legal disclaimer
+
+seekr is intended for lawful purposes only, such as authorized investigations, security
+research, journalism, education and checking your own online footprint. Do not use it for
+stalking, harassment, doxxing (publishing someone's private or identifying information
+without their consent), identity theft, fraud or unauthorized access to accounts or systems.
+
+You are responsible for how you use seekr and for what you collect with it. In particular:
+
+- **Privacy law:** collecting and storing information about people can fall under data
+  protection laws such as the GDPR, even if that information is public. Make sure you have a
+  legal basis, collect only what you need and delete it when you no longer need it.
+- **Face matching:** biometric data is subject to stricter rules in many places. Check
+  whether you may use this feature before you do.
+- **Third-party services:** lookups, site logins, page captures and downloads may be
+  restricted by the terms of the services involved.
+- **Accuracy:** results, face matches and AI suggestions can be wrong or belong to someone
+  else. Verify them before you rely on them.
+
+seekr is provided without any warranty, and its authors and contributors are not liable for
+damage caused by its use or misuse, to the extent permitted by law. See the
+[license](LICENSE) for the full terms. This section is not legal advice.
+
+## Thanks to
+
+Everyone who has starred it:
+
+[![GitHub stars](https://img.shields.io/github/stars/seekr-osint/seekr?style=social)](https://github.com/seekr-osint/seekr/stargazers)
+
+And the projects seekr builds on, including:
+
+- [WhatsMyName](https://github.com/WebBreacher/WhatsMyName),
+  [Sherlock](https://github.com/sherlock-project/sherlock) and
+  [Maigret](https://github.com/soxoj/maigret) for their username site lists
+- [vis-network](https://github.com/visjs/vis-network) for the graph view
+- [Leaflet](https://leafletjs.com) for the maps
+- [Pigo](https://github.com/esimov/pigo) for face detection
+- [chromedp](https://github.com/chromedp/chromedp) for browser automation
+
 ## License
 
 [GPL-3.0](LICENSE)
