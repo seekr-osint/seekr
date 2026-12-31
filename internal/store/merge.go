@@ -96,6 +96,20 @@ func (s *Store) SuggestLinks(ctx context.Context, personID string) ([]LinkSugges
 		sug.Reasons = append(sug.Reasons, fmt.Sprintf("%s between wallets %s and %s", n, shortAddr(mine), shortAddr(theirs)))
 		sug.Score += 3
 	}
+	// Similar names that agree on a birthday or nationality.
+	similar, err := s.similarPeople(ctx, personID)
+	if err != nil {
+		return nil, err
+	}
+	for other, reasons := range similar {
+		sug := by[other]
+		if sug == nil {
+			sug = &LinkSuggestion{PersonID: other}
+			by[other] = sug
+		}
+		sug.Reasons = append(sug.Reasons, reasons...)
+		sug.Score += 3
+	}
 	related, err := s.stringColumn(ctx, `SELECT other_id FROM relations WHERE person_id=? UNION SELECT person_id FROM relations WHERE other_id=?`, personID, personID)
 	if err != nil {
 		return nil, err
