@@ -248,6 +248,28 @@
     "test": "odysee"
   },
   {
+    "name": "Spotify",
+    "category": "music",
+    "url": "https://open.spotify.com/user/{{pathesc .Username}}",
+    "headers": { "User-Agent": "Mozilla/5.0" },
+    "exists": { "status": [200], "body_contains": ["content=\"profile\""] },
+    "info": { "display_name": "meta:og:title", "avatar": "meta:og:image" },
+    "test": "kexp_official"
+  },
+  {
+    "name": "LinkedIn",
+    "category": "social",
+    "url": "https://www.linkedin.com/in/{{pathesc .Username}}",
+    "username_regex": "^[A-Za-z0-9-]{3,100}$",
+    "errors": {
+      "\"/authwall?trk=\" + trk": "blocked: LinkedIn asks for a login; open the profile in your browser",
+      "content=\"Sign Up | LinkedIn\"": "blocked: LinkedIn asks for a login; open the profile in your browser"
+    },
+    "exists": { "status": [200], "body_contains": ["/in/"] },
+    "info": { "display_name": "meta:og:title", "bio": "meta:og:description", "avatar": "meta:og:image" },
+    "test": "williamhgates"
+  },
+  {
     "name": "SoundCloud",
     "category": "music",
     "url": "https://soundcloud.com/{{pathesc .Username}}",
