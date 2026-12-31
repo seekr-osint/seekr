@@ -29,6 +29,8 @@ export interface AILogEntry {
   text: string;
   /** A timestamp, or only a date for entries moved out of old notes. */
   created_at: string;
+  /** Everything still open after the work; missing if the report did not say. */
+  open_questions?: string[];
 }
 
 export interface PersonSummary {
@@ -42,6 +44,8 @@ export interface PersonSummary {
   item_count: number;
   account_count: number;
   updated_at: string;
+  /** The line of the notes a search found. */
+  note_match?: string;
 }
 
 export interface Item {
@@ -170,8 +174,26 @@ export interface ProfileSuggestion {
   current: string;
 }
 
+/** A short fact an AI client proposes for the notes. */
+export interface NoteSuggestion {
+  id: string;
+  text: string;
+  source_url: string;
+  source: string;
+  created_at: string;
+}
+
+/** The notes of a person after one change. */
+export interface NoteVersion {
+  id: string;
+  notes: string;
+  author: string;
+  created_at: string;
+}
+
 export interface PersonDetail extends Person {
   profile_suggestions?: ProfileSuggestion[];
+  note_suggestions?: NoteSuggestion[];
   items: Item[];
   accounts: Account[];
   relations: RelationView[];

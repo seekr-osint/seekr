@@ -3,6 +3,8 @@
 # Build arguments:
 #   WITH_BROWSER=1 (default) installs Chromium, needed for page screenshots and
 #                  for reading sites with a saved login (X, Instagram …).
+#   WITH_YTDLP=1 (default) installs yt-dlp (with Deno, which it needs for
+#                  YouTube) for video analysis; ffmpeg is always included.
 #   WITH_TOOLS=1   installs every external tool seekr can run: Sherlock,
 #                  Maigret, holehe, GHunt, theHarvester, SpiderFoot, PhoneInfoga,
 #                  subfinder and Amass (ExifTool is always included). The image
@@ -50,12 +52,22 @@ FROM debian:trixie-slim
 ARG WITH_BROWSER=1
 ARG WITH_TOOLS=0
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata libimage-exiftool-perl \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata libimage-exiftool-perl ffmpeg \
     && useradd -m -u 1000 seekr \
     && rm -rf /var/lib/apt/lists/*
 RUN if [ "$WITH_BROWSER" = "1" ]; then \
       apt-get update && apt-get install -y --no-install-recommends chromium fonts-noto-core fonts-noto-color-emoji \
       && rm -rf /var/lib/apt/lists/*; \
+    fi
+# yt-dlp in its own Python environment. Video sites change often: rebuild the
+# image to update it when downloads start to fail.
+ARG WITH_YTDLP=1
+RUN if [ "$WITH_YTDLP" = "1" ]; then \
+      set -e; \
+      apt-get update && apt-get install -y --no-install-recommends python3 python3-venv; \
+      python3 -m venv /opt/yt-dlp && /opt/yt-dlp/bin/pip install --no-cache-dir "yt-dlp[default,deno]"; \
+      ln -s /opt/yt-dlp/bin/yt-dlp /usr/local/bin/yt-dlp; \
+      rm -rf /var/lib/apt/lists/*; \
     fi
 # The Python tools, each in its own environment managed by uv. A tool that
 # fails to install is reported and left out rather than failing the build;

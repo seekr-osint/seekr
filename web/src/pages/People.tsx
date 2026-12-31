@@ -43,7 +43,7 @@ export default function People() {
       <div className="row wrap" style={{ marginBottom: 12 }}>
         <div className="search-input" style={{ flex: "1 1 280px", maxWidth: 420 }}>
           <Search />
-          <input className="input" placeholder="Search names, emails, usernames, phone numbers…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <input className="input" placeholder="Search names, emails, usernames, notes…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         </div>
         <Segmented
           value={kind}
@@ -112,6 +112,11 @@ export default function People() {
                               {p.aliases.length > 0 ? `aka ${p.aliases.join(", ")}` : p.summary}
                             </div>
                           )}
+                          {p.note_match && (
+                            <div className="small muted truncate" style={{ maxWidth: 420 }} title={p.note_match}>
+                              Notes: <Marked text={p.note_match} query={q} />
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -135,6 +140,20 @@ export default function People() {
 
       {creating && <NewPersonDialog onClose={() => setCreating(false)} onCreated={(p) => nav(`/people/${p.id}`)} />}
     </div>
+  );
+}
+
+/** Text with the first occurrence of the query marked. */
+function Marked({ text, query }: { text: string; query: string }) {
+  const at = text.toLowerCase().indexOf(query.trim().toLowerCase());
+  if (at < 0) return <>{text}</>;
+  const end = at + query.trim().length;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark>{text.slice(at, end)}</mark>
+      {text.slice(end)}
+    </>
   );
 }
 

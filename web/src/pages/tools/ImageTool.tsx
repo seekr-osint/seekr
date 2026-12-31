@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { Upload } from "lucide-react";
+import { Search, Upload } from "lucide-react";
 import { api, errorMessage, mediaUrl } from "../../lib/api";
 import type { SimilarImage } from "../../lib/types";
 import { Alert, Button, Card, ExtLink } from "../../components/ui";
@@ -16,6 +16,12 @@ interface Result {
   reverse_search: Record<string, string>;
 }
 
+interface ImageMatches {
+  pages: { url: string; title?: string }[];
+  full_matches: string[];
+  partial_matches: string[];
+}
+
 export default function ImageTool() {
   const [value, setValue] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -27,7 +33,15 @@ export default function ImageTool() {
     const fd = new FormData();
     fd.append("file", f);
     setFile(f);
+    copies.reset();
     run.mutate(fd);
+  };
+  const copies = useMutation({
+    mutationFn: (body: FormData | { url: string }) => api.post<ImageMatches>("/tools/reverse-image", body),
+  });
+  const findCopies = () => {
+    if (!run.variables) return;
+    copies.mutate(run.variables);
   };
   const r = run.data;
   const exif = r?.meta.exif ?? {};
@@ -44,6 +58,7 @@ export default function ImageTool() {
           // No preview for URLs: the browser would fetch the image directly,
           // bypassing seekr's proxy and revealing your IP to the image host.
           setFile(null);
+          copies.reset();
           run.mutate({ url: u });
         }}
         placeholder="Image URL"
@@ -112,6 +127,14 @@ export default function ImageTool() {
             </Card>
             <Card title="Reverse image search">
               <div className="stack-sm">
+                <div>
+                  <Button icon={<Search />} loading={copies.isPending} onClick={findCopies}>
+                    Find copies on the web
+                  </Button>
+                </div>
+                <p className="small muted">Sends the picture to Google Cloud Vision, with the key from Settings.</p>
+                {copies.isError && <Alert tone="danger">{errorMessage(copies.error)}</Alert>}
+                {copies.data && <Copies m={copies.data} />}
                 <div className="row wrap">
                   {Object.entries(r.reverse_search).map(([n, u]) => (
                     <ExtLink key={n} href={u}>
@@ -129,6 +152,28 @@ export default function ImageTool() {
         </div>
       )}
     </ToolPage>
+  );
+}
+
+function Copies({ m }: { m: ImageMatches }) {
+  const onPages = m.pages.length > 0;
+  const files = [...m.full_matches, ...m.partial_matches];
+  if (!onPages && !files.length) return <p className="small muted">No copies of this picture found.</p>;
+  return (
+    <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+      {m.pages.map((p) => (
+        <li key={p.url} className="break">
+          <ExtLink href={p.url}>{p.title || p.url}</ExtLink>
+          {p.title && <div className="faint">{p.url}</div>}
+        </li>
+      ))}
+      {!onPages &&
+        files.map((u) => (
+          <li key={u} className="break">
+            <ExtLink href={u}>{u}</ExtLink>
+          </li>
+        ))}
+    </ul>
   );
 }
 

@@ -86,6 +86,24 @@ type chatMessage struct {
 	Content    string         `json:"content"`
 	ToolCalls  []chatToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string         `json:"tool_call_id,omitempty"`
+	// Images are sent after Content, as data: URIs with a caption each.
+	Images []chatImage `json:"-"`
+}
+
+type chatImage struct{ Caption, URL string }
+
+// MarshalJSON writes messages with images in the content-parts form.
+func (m chatMessage) MarshalJSON() ([]byte, error) {
+	type plain chatMessage
+	if len(m.Images) == 0 {
+		return json.Marshal(plain(m))
+	}
+	parts := []map[string]any{{"type": "text", "text": m.Content}}
+	for _, im := range m.Images {
+		parts = append(parts, map[string]any{"type": "text", "text": im.Caption},
+			map[string]any{"type": "image_url", "image_url": map[string]any{"url": im.URL}})
+	}
+	return json.Marshal(map[string]any{"role": m.Role, "content": parts})
 }
 
 type chatToolCall struct {
@@ -317,11 +335,20 @@ func (s *Server) runAgent(ctx context.Context, cfg agentConfig, actor *Actor, ru
 		logEv(store.AgentEvent{Type: "info", Text: fmt.Sprintf("%s. Trying again in %s.", err, wait.Round(time.Second))})
 		save()
 	}}
+	// Tools that ask the model themselves (video analysis) count as well.
+	ctx = withTokenMeter(ctx, func(in, out int) {
+		run.TokensIn += in
+		run.TokensOut += out
+	})
 	warned := run.Steps >= cfg.MaxSteps-3
 	save()
 	for {
 		if ctx.Err() != nil {
 			break
+		}
+		if _, _, reason := s.tokensLeft(ctx, run); reason != "" {
+			finish(store.AgentStopped, "Stopped: "+reason+". Raise the limit or wait for the reset, then resume the run.")
+			return
 		}
 		final := run.Steps >= cfg.MaxSteps
 		req := chatRequest{Messages: compactMessages(msgs)}
@@ -336,8 +363,7 @@ func (s *Server) runAgent(ctx context.Context, cfg agentConfig, actor *Actor, ru
 			finish(store.AgentFailed, err.Error()+". Resume the run to continue where it stopped.")
 			return
 		}
-		run.TokensIn += resp.Usage.PromptTokens
-		run.TokensOut += resp.Usage.CompletionTokens
+		s.countTokens(ctx, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
 		msg := resp.Choices[0].Message
 		msg.Role = "assistant"
 		if len(msg.ToolCalls) == 0 || final {
@@ -367,11 +393,19 @@ func (s *Server) runAgent(ctx context.Context, cfg agentConfig, actor *Actor, ru
 			msgs = append(msgs, chatMessage{Role: "tool", ToolCallID: call.ID, Content: clipRunes(text, agentResultChars)})
 			save()
 		}
-		if !warned && run.Steps >= cfg.MaxSteps-3 {
+		// Each request sends the whole conversation again: keep enough for
+		// writing the log and the summary.
+		left, limited, _ := s.tokensLeft(ctx, run)
+		lowTokens := limited && left < 4*(resp.Usage.PromptTokens+resp.Usage.CompletionTokens)
+		if !warned && (lowTokens || run.Steps >= cfg.MaxSteps-3) {
 			warned = true
-			msgs = append(msgs, chatMessage{Role: "user", Content: fmt.Sprintf(
-				"You have used %d of %d tool calls. Record what you found now (add_ai_log with sources and open questions), then reply with your summary.",
-				run.Steps, cfg.MaxSteps)})
+			used := fmt.Sprintf("You have used %d of %d tool calls.", run.Steps, cfg.MaxSteps)
+			if lowTokens {
+				used = "Your token budget is nearly used up."
+				logEv(store.AgentEvent{Type: "info", Text: "The token budget is nearly used up: the model was told to finish."})
+			}
+			msgs = append(msgs, chatMessage{Role: "user", Content: used +
+				" Record what you found now (add_ai_log with sources and open_questions), then reply with your summary."})
 		}
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -458,7 +492,8 @@ func (s *Server) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.Parse(cfg.BaseURL); err == nil {
 		host = u.Host
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"configured": cfg.configured(), "model": cfg.Model, "host": host, "max_steps": cfg.MaxSteps})
+	writeJSON(w, http.StatusOK, map[string]any{"configured": cfg.configured(), "model": cfg.Model, "host": host, "max_steps": cfg.MaxSteps,
+		"tokens": s.tokenUsage(r.Context()), "run_token_limit": s.settingInt(r.Context(), "ai_run_token_limit", 0)})
 }
 
 // handleAITest checks the connection and whether the model calls tools.
@@ -479,6 +514,7 @@ func (s *Server) handleAITest(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		out["error"] = err.Error()
 	} else {
+		s.countTokens(ctx, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
 		m := resp.Choices[0].Message
 		out["tool_calling"] = len(m.ToolCalls) > 0 && m.ToolCalls[0].Function.Name == "ping"
 		out["reply"] = truncate(m.Content, 300)
@@ -520,13 +556,17 @@ func (s *Server) handleStartAgentRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "a run for this person is already going")
 		return
 	}
+	if _, _, reason := s.tokensLeft(ctx, nil); reason != "" {
+		writeError(w, http.StatusTooManyRequests, reason)
+		return
+	}
+	actor := *actorFrom(ctx)
 	var text string
 	for _, p := range mcpPrompts {
 		if p.name == body.Prompt {
-			text = p.render(map[string]string{"person_id": personID, "focus": strings.TrimSpace(body.Focus)})
+			text = s.renderPrompt(ctx, &actor, p, map[string]string{"person_id": personID, "focus": strings.TrimSpace(body.Focus)})
 		}
 	}
-	actor := *actorFrom(ctx)
 	run := &store.AgentRun{PersonID: personID, Prompt: body.Prompt, Focus: strings.TrimSpace(body.Focus), Model: cfg.Model, StartedBy: actor.Name}
 	if err := s.Store.CreateAgentRun(ctx, run); err != nil {
 		s.writeStoreError(w, err)
@@ -589,6 +629,10 @@ func (s *Server) handleResumeAgentRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.personAgentRunning(ctx, run.PersonID) {
 		writeError(w, http.StatusConflict, "a run for this person is already going")
+		return
+	}
+	if _, _, reason := s.tokensLeft(ctx, &run); reason != "" {
+		writeError(w, http.StatusTooManyRequests, reason)
 		return
 	}
 	raw, err := s.Store.AgentRunMessages(ctx, run.ID)

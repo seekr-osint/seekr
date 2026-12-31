@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"regexp"
 	"strings"
 )
@@ -19,6 +20,9 @@ type AILogEntry struct {
 	// CreatedAt is a timestamp, or only a date for entries that were moved
 	// out of the notes of an older database.
 	CreatedAt string `json:"created_at"`
+	// OpenQuestions is every question still open after the work; nil when
+	// the report did not say.
+	OpenQuestions *StringList `json:"open_questions,omitempty"`
 }
 
 // AddAILog appends an entry to a person's AI log.
@@ -31,14 +35,18 @@ func (s *Store) AddAILog(ctx context.Context, e *AILogEntry) error {
 
 func (s *Store) createAILog(ctx context.Context, x execer, e *AILogEntry) error {
 	e.ID, e.CreatedAt = orNewID(e.ID), orNow(e.CreatedAt)
-	_, err := x.ExecContext(ctx, `INSERT OR IGNORE INTO ai_log (id, person_id, source, text, created_at) VALUES (?,?,?,?,?)`,
-		e.ID, e.PersonID, e.Source, e.Text, e.CreatedAt)
+	var open any
+	if e.OpenQuestions != nil {
+		open = *e.OpenQuestions
+	}
+	_, err := x.ExecContext(ctx, `INSERT OR IGNORE INTO ai_log (id, person_id, source, text, created_at, open_questions) VALUES (?,?,?,?,?,?)`,
+		e.ID, e.PersonID, e.Source, e.Text, e.CreatedAt, open)
 	return err
 }
 
 // ListAILog returns a person's AI log, newest entry first.
 func (s *Store) ListAILog(ctx context.Context, personID string) ([]AILogEntry, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, source, text, created_at FROM ai_log
+	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, source, text, created_at, open_questions FROM ai_log
 		WHERE person_id = ? ORDER BY created_at DESC, rowid DESC`, personID)
 	if err != nil {
 		return nil, err
@@ -47,8 +55,15 @@ func (s *Store) ListAILog(ctx context.Context, personID string) ([]AILogEntry, e
 	out := []AILogEntry{}
 	for rows.Next() {
 		var e AILogEntry
-		if err := rows.Scan(&e.ID, &e.PersonID, &e.Source, &e.Text, &e.CreatedAt); err != nil {
+		var open sql.NullString
+		if err := rows.Scan(&e.ID, &e.PersonID, &e.Source, &e.Text, &e.CreatedAt, &open); err != nil {
 			return nil, err
+		}
+		if open.Valid {
+			e.OpenQuestions = &StringList{}
+			if err := e.OpenQuestions.Scan(open.String); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, e)
 	}
@@ -60,13 +75,16 @@ func (s *Store) DeleteAILog(ctx context.Context, personID, id string) error {
 	return affected(s.db.ExecContext(ctx, `DELETE FROM ai_log WHERE person_id = ? AND id = ?`, personID, id))
 }
 
-// AppendNote adds a line to a person's notes in one statement, so it cannot
-// overwrite notes that are being saved at the same time.
-func (s *Store) AppendNote(ctx context.Context, personID, line string) error {
-	return affected(s.db.ExecContext(ctx, `UPDATE people SET updated_at = ?1, notes = CASE
-		WHEN trim(notes, ' ' || char(9, 10, 13)) = '' THEN ?2
-		WHEN substr(notes, -1) = char(10) THEN notes || ?2
-		ELSE notes || char(10) || ?2 END WHERE id = ?3`, now(), line, personID))
+// OpenQuestions returns the questions the newest report with a list of them
+// left open. A report with an empty list says that all were answered.
+func (s *Store) OpenQuestions(ctx context.Context, personID string) ([]string, error) {
+	var q StringList
+	err := s.db.QueryRowContext(ctx, `SELECT open_questions FROM ai_log WHERE person_id = ? AND open_questions IS NOT NULL
+		ORDER BY created_at DESC, rowid DESC LIMIT 1`, personID).Scan(&q)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return q, err
 }
 
 // Before the AI log existed, AI clients appended their reports to the notes
@@ -149,8 +167,9 @@ func (s *Store) moveAINotes(ctx context.Context, tx *sql.Tx) error {
 			continue
 		}
 		for i := range log {
-			log[i].PersonID = p.id
-			if err := s.createAILog(ctx, tx, &log[i]); err != nil {
+			// The table as of this migration: later columns do not exist yet.
+			if _, err := tx.ExecContext(ctx, `INSERT INTO ai_log (id, person_id, source, text, created_at) VALUES (?,?,?,?,?)`,
+				NewID(), p.id, log[i].Source, log[i].Text, log[i].CreatedAt); err != nil {
 				return err
 			}
 		}

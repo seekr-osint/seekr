@@ -21,6 +21,7 @@ import {
   Users,
   Sun,
   Terminal,
+  Video,
 } from "lucide-react";
 
 export interface ToolDef {
@@ -40,6 +41,7 @@ export const TOOLS: ToolDef[] = [
   { id: "permutations", label: "Username permutations", description: "Likely usernames and emails for a name", icon: <Shuffle />, component: lazy(() => import("../pages/tools/PermutationsTool")) },
   { id: "leaks", label: "Breaches & leaks", description: "HIBP and Intelligence X (API keys)", icon: <ShieldAlert />, component: lazy(() => import("../pages/tools/LeaksTool")) },
   { id: "image", label: "Image analysis", description: "EXIF, GPS, similar images, reverse search", icon: <ImageIcon />, component: lazy(() => import("../pages/tools/ImageTool")) },
+  { id: "video", label: "Video analysis", description: "Transcript, people and location of a video", icon: <Video />, component: lazy(() => import("../pages/tools/VideoTool")) },
   { id: "document", label: "Document metadata", description: "Authors and software in PDFs and Office files", icon: <FileText />, component: lazy(() => import("../pages/tools/DocumentTool")) },
   { id: "code", label: "Code & paste search", description: "Mentions in public code and Pastebin dumps", icon: <Code />, component: lazy(() => import("../pages/tools/CodeTool")) },
   { id: "social", label: "Social connections", description: "Followers and mutuals on Mastodon, Bluesky, GitHub", icon: <Users />, component: lazy(() => import("../pages/tools/SocialTool")) },

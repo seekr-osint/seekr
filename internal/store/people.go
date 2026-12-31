@@ -25,32 +25,38 @@ func scanPerson(r scanner) (Person, error) {
 
 // PeopleFilter narrows ListPeople.
 type PeopleFilter struct {
-	Query string // matches name, aliases, item values and account usernames
+	Query string // matches name, aliases, summary, notes, item values and account usernames
 	Tag   string
 	Kind  string
 }
 
 // ListPeople returns person summaries ordered by most recently updated.
 func (s *Store) ListPeople(ctx context.Context, f PeopleFilter) ([]PersonSummary, error) {
+	like := ""
+	qs := strings.TrimSpace(f.Query)
+	if qs != "" {
+		like = "%" + escapeLike(qs) + "%"
+	}
+	// The last column holds the notes that contain the query, if any do.
 	q := `SELECT p.id, p.kind, p.name, p.aliases, p.tags, p.avatar_id, p.summary, p.updated_at,
 		(SELECT COUNT(*) FROM items i WHERE i.person_id = p.id),
-		(SELECT COUNT(*) FROM accounts a WHERE a.person_id = p.id AND a.status <> 'rejected')
+		(SELECT COUNT(*) FROM accounts a WHERE a.person_id = p.id AND a.status <> 'rejected'),
+		CASE WHEN ?1 = '' THEN '' WHEN p.notes LIKE ?1 ESCAPE '\' THEN p.notes
+			ELSE COALESCE((SELECT n.text FROM note_suggestions n WHERE n.person_id = p.id AND n.status = 'pending' AND n.text LIKE ?1 ESCAPE '\' LIMIT 1), '') END
 		FROM people p WHERE 1=1`
-	var args []any
+	args := []any{like}
+	args = append(args, f.Kind, f.Tag)
 	if f.Kind != "" {
-		q += ` AND p.kind = ?`
-		args = append(args, f.Kind)
+		q += ` AND p.kind = ?2`
 	}
 	if f.Tag != "" {
-		q += ` AND EXISTS (SELECT 1 FROM json_each(p.tags) t WHERE t.value = ? COLLATE NOCASE)`
-		args = append(args, f.Tag)
+		q += ` AND EXISTS (SELECT 1 FROM json_each(p.tags) t WHERE t.value = ?3 COLLATE NOCASE)`
 	}
-	if qs := strings.TrimSpace(f.Query); qs != "" {
-		like := "%" + escapeLike(qs) + "%"
-		q += ` AND (p.name LIKE ? ESCAPE '\' OR p.aliases LIKE ? ESCAPE '\' OR p.summary LIKE ? ESCAPE '\'
-			OR EXISTS (SELECT 1 FROM items i WHERE i.person_id = p.id AND i.value LIKE ? ESCAPE '\')
-			OR EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.id AND a.username LIKE ? ESCAPE '\'))`
-		args = append(args, like, like, like, like, like)
+	if qs != "" {
+		q += ` AND (p.name LIKE ?1 ESCAPE '\' OR p.aliases LIKE ?1 ESCAPE '\' OR p.summary LIKE ?1 ESCAPE '\' OR p.notes LIKE ?1 ESCAPE '\'
+			OR EXISTS (SELECT 1 FROM items i WHERE i.person_id = p.id AND i.value LIKE ?1 ESCAPE '\')
+			OR EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.id AND a.username LIKE ?1 ESCAPE '\')
+			OR EXISTS (SELECT 1 FROM note_suggestions n WHERE n.person_id = p.id AND n.status = 'pending' AND n.text LIKE ?1 ESCAPE '\'))`
 	}
 	q += ` ORDER BY p.updated_at DESC, p.name`
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -61,9 +67,13 @@ func (s *Store) ListPeople(ctx context.Context, f PeopleFilter) ([]PersonSummary
 	out := []PersonSummary{}
 	for rows.Next() {
 		var p PersonSummary
+		var notes string
 		if err := rows.Scan(&p.ID, &p.Kind, &p.Name, &p.Aliases, &p.Tags, &p.AvatarID, &p.Summary,
-			&p.UpdatedAt, &p.ItemCount, &p.AccountCount); err != nil {
+			&p.UpdatedAt, &p.ItemCount, &p.AccountCount, &notes); err != nil {
 			return nil, err
+		}
+		if notes != "" {
+			p.NoteMatch = noteMatch(notes, qs)
 		}
 		out = append(out, p)
 	}
@@ -117,7 +127,10 @@ func (s *Store) createPerson(ctx context.Context, x execer, p *Person) error {
 	_, err := x.ExecContext(ctx, `INSERT INTO people (`+personCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		p.ID, p.Kind, p.Name, p.Aliases, p.Gender, p.Birthday, p.Nationality, p.Ethnicity,
 		p.CivilStatus, p.Religion, p.Summary, p.Notes, p.Tags, p.AvatarID, p.BrowserProfile, p.CreatedAt, p.UpdatedAt)
-	return err
+	if err != nil || p.Notes == "" {
+		return err
+	}
+	return recordNotes(ctx, x, p.ID)
 }
 
 // GetPerson returns a single person.
@@ -133,11 +146,16 @@ func (s *Store) UpdatePerson(ctx context.Context, p *Person) error {
 	p.Aliases = cleanList(p.Aliases)
 	p.Tags = cleanList(p.Tags)
 	p.UpdatedAt = now()
-	return affected(s.db.ExecContext(ctx, `UPDATE people SET kind=?, name=?, aliases=?, gender=?, birthday=?,
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := affected(tx.ExecContext(ctx, `UPDATE people SET kind=?, name=?, aliases=?, gender=?, birthday=?,
 		nationality=?, ethnicity=?, civil_status=?, religion=?, summary=?, notes=?, tags=?, avatar_id=?, browser_profile=?, updated_at=?
 		WHERE id=?`,
-		p.Kind, p.Name, p.Aliases, p.Gender, p.Birthday, p.Nationality, p.Ethnicity, p.CivilStatus,
-		p.Religion, p.Summary, p.Notes, p.Tags, p.AvatarID, p.BrowserProfile, p.UpdatedAt, p.ID))
+			p.Kind, p.Name, p.Aliases, p.Gender, p.Birthday, p.Nationality, p.Ethnicity, p.CivilStatus,
+			p.Religion, p.Summary, p.Notes, p.Tags, p.AvatarID, p.BrowserProfile, p.UpdatedAt, p.ID)); err != nil {
+			return err
+		}
+		return recordNotes(ctx, tx, p.ID)
+	})
 }
 
 // TouchPerson bumps updated_at.

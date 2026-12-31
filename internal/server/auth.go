@@ -53,7 +53,7 @@ func actorFrom(ctx context.Context) *Actor {
 
 // WithActor returns a context carrying a for in-process requests.
 func WithActor(ctx context.Context, a *Actor) context.Context {
-	return context.WithValue(ctx, actorKey, a)
+	return store.WithAuthor(context.WithValue(ctx, actorKey, a), a.Name)
 }
 
 func currentUser(ctx context.Context) *store.User { return actorFrom(ctx).User }

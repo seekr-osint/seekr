@@ -77,7 +77,7 @@ interface SearchUsage {
 }
 
 /** Limit for a paid search API: searches per day, week or month, with this period's usage. */
-function SearchLimit({ prefix, engine, s }: { prefix: string; engine: string; s: SettingsT }) {
+function SearchLimit({ prefix, engine, s, unit = "Searches", width = 90 }: { prefix: string; engine: string; s: SettingsT; unit?: string; width?: number }) {
   const save = useSaveSettings();
   const usage = useQuery({ queryKey: ["search-usage"], queryFn: () => api.get<SearchUsage[]>("/search/usage"), refetchInterval: 60_000 });
   const curLimit = String(s[`${prefix}_limit`] ?? "");
@@ -93,11 +93,11 @@ function SearchLimit({ prefix, engine, s }: { prefix: string; engine: string; s:
       <div className="row wrap">
         <input
           className="input"
-          style={{ width: 90, flex: "none" }}
+          style={{ width, flex: "none" }}
           type="number"
           min={0}
           placeholder="No limit"
-          aria-label="Searches"
+          aria-label={unit}
           value={limit}
           onChange={(e) => setLimit(e.target.value)}
         />
@@ -115,8 +115,8 @@ function SearchLimit({ prefix, engine, s }: { prefix: string; engine: string; s:
       </div>
       {u && (
         <span className="faint small">
-          Used {u.used}
-          {u.limit > 0 ? ` of ${u.limit}` : ""} this {u.period}, resets {formatDateTime(u.resets)}.
+          Used {u.used.toLocaleString()}
+          {u.limit > 0 ? ` of ${u.limit.toLocaleString()}` : ""} this {u.period}, resets {formatDateTime(u.resets)}.
         </span>
       )}
     </div>
@@ -178,6 +178,15 @@ export const Integrations = withSettings("Optional integrations", (s) => (
       </Field>
       <Field label="Google Programmable Search limit" hint="Google gives 100 free searches a day, then charges per search.">
         <SearchLimit prefix="google_search" engine="Google API" s={s} />
+      </Field>
+      <Field
+        label="Google Cloud Vision key"
+        hint={<>For reverse image search: finds copies of a picture on other pages. The picture is sent to Google. <ExtLink href="https://cloud.google.com/vision/docs/detecting-web">Web detection</ExtLink></>}
+      >
+        <SecretInput k="vision_search_key" s={s} />
+      </Field>
+      <Field label="Reverse image search limit" hint="Google bills web detection per picture after a free monthly amount.">
+        <SearchLimit prefix="vision_search" engine="Google Vision" s={s} />
       </Field>
     </div>
   </div>
@@ -264,6 +273,30 @@ function AIAgentBody({ s }: { s: SettingsT }) {
         </Field>
         <Field label="Tool calls per run" hint="The run stops and summarizes after this many tool calls. Default 40, at most 150.">
           <TextSetting k="ai_max_steps" s={s} placeholder="40" width={100} type="number" />
+        </Field>
+        <Field label="Token limit per run" hint="The run is told to finish when little is left and stops at the limit; you can resume it after raising it. Empty or 0 = no limit.">
+          <TextSetting k="ai_run_token_limit" s={s} placeholder="No limit" width={130} type="number" />
+        </Field>
+        <Field label="Token limit for all runs" className="span-all" hint="Counts input and output tokens of runs, video analysis and connection tests. New runs are refused when it is used up. The last request can go slightly over. AI clients connected over MCP use their own account and do not count.">
+          <SearchLimit prefix="ai_token" engine="AI tokens" unit="Tokens" width={130} s={s} />
+        </Field>
+      </div>
+      <h4 style={{ margin: "8px 0 0" }}>Video analysis</h4>
+      <p className="muted small">
+        seekr downloads a video with yt-dlp, sends still pictures from it to a model that accepts images, and the sound to a speech-to-text model for the transcript.
+      </p>
+      <div className="form-grid">
+        <Field label="Model for pictures" hint="Must accept images. Empty = the model above.">
+          <TextSetting k="ai_vision_model" s={s} placeholder={String(s.ai_model || "provider/model-name")} />
+        </Field>
+        <Field label="Speech-to-text model" hint='For example whisper-1. Models with "diarize" in the name also tell speakers apart. Empty = no transcript.'>
+          <TextSetting k="ai_transcribe_model" s={s} placeholder="whisper-1" />
+        </Field>
+        <Field label="Speech-to-text base URL" hint="The part before /audio/transcriptions. Empty = the API above, with its key.">
+          <TextSetting k="ai_transcribe_url" s={s} placeholder="https://api.example.com/v1" />
+        </Field>
+        <Field label="Speech-to-text key" hint="Only needed for a separate URL.">
+          <SecretInput k="ai_transcribe_key" s={s} />
         </Field>
       </div>
       <div className="row wrap">

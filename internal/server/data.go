@@ -74,10 +74,12 @@ func (s *Server) handleGetPerson(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Relations = rels
 	pending, _ := s.Store.ListProfileSuggestions(r.Context(), d.ID, store.SuggestionPending)
+	notes, _ := s.Store.ListNoteSuggestions(r.Context(), d.ID, store.SuggestionPending)
 	writeJSON(w, http.StatusOK, struct {
 		store.PersonDetail
 		ProfileSuggestions []store.ProfileSuggestion `json:"profile_suggestions"`
-	}{d, pending})
+		NoteSuggestions    []store.NoteSuggestion    `json:"note_suggestions"`
+	}{d, pending, notes})
 }
 
 func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +149,12 @@ func (s *Server) handleMarkdown(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(&b, "- %s: %s (%d%%, from %s): %s\n", strings.ReplaceAll(g.Field, "_", " "), mdLine(g.Value), g.Confidence, mdLine(g.Source), mdLine(g.Reason))
 		}
 		io.WriteString(w, b.String())
+	}
+	if gs, err := s.Store.ListNoteSuggestions(r.Context(), d.ID, store.SuggestionPending); err == nil && len(gs) > 0 {
+		io.WriteString(w, "\n## Suggested notes (not reviewed yet)\n\n")
+		for _, g := range gs {
+			io.WriteString(w, g.Line()+"\n")
+		}
 	}
 	// Captured pages, with their IDs so an AI client can open them with
 	// read_capture.

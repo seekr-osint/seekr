@@ -232,6 +232,11 @@ var settingKeys = map[string]bool{
 	"censys_secret": true, "intelx_key": true, "intelx_host": true, "opencorporates_token": true,
 	// built-in AI agent (OpenAI-compatible chat completions API)
 	"ai_base_url": true, "ai_api_key": true, "ai_model": true, "ai_max_steps": true,
+	"ai_run_token_limit": true, "ai_token_limit": true, "ai_token_period": true,
+	// video analysis
+	"ai_vision_model": true, "ai_transcribe_model": true, "ai_transcribe_url": true, "ai_transcribe_key": true,
+	// reverse image search
+	"vision_search_key": true, "vision_search_limit": true, "vision_search_period": true,
 	// web search engines
 	"searxng_url": true, "brave_search_key": true, "google_search_key": true, "google_search_cx": true,
 	"brave_search_limit": true, "brave_search_period": true, "google_search_limit": true, "google_search_period": true,
@@ -246,6 +251,7 @@ var secretSettings = map[string]bool{
 	"github_token": true, "smtp_password": true, "hibp_key": true, "hunter_key": true,
 	"shodan_key": true, "censys_secret": true, "intelx_key": true, "opencorporates_token": true,
 	"webhook_url": true, "brave_search_key": true, "ai_api_key": true, "google_search_key": true,
+	"ai_transcribe_key": true, "vision_search_key": true,
 }
 
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
@@ -305,7 +311,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid value for "+k)
 			return
 		}
-		if err := validateSearchSetting(k, sv); err != nil {
+		if err := validateLimitSetting(k, sv); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}

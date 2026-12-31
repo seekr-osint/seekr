@@ -11,6 +11,8 @@ interface AIStatus {
   model: string;
   host: string;
   max_steps: number;
+  run_token_limit: number;
+  tokens: { used: number; limit: number; period: string; resets: string };
 }
 
 interface AgentEvent {
@@ -126,8 +128,13 @@ function AgentPanel({ personId, status, onClose }: { personId: string; status: A
       <p className="muted small">
         seekr runs the research itself with <strong>{status.model}</strong>
         {status.host && <> on {status.host}</>}, using the same tools as MCP clients. Everything it adds is a <strong>suggestion</strong> for you to review; it stops after{" "}
-        {status.max_steps} tool calls. You can close this window: the run continues, waits out a busy model API (429, "at capacity") and retries by itself, and a run that still fails can be resumed.
+        {status.max_steps} tool calls{status.run_token_limit > 0 && <> or {status.run_token_limit.toLocaleString()} tokens</>}. You can close this window: the run continues, waits out a busy model API (429, "at capacity") and retries by itself, and a run that still fails can be resumed.
       </p>
+      {status.tokens.limit > 0 && (
+        <p className="muted small">
+          {status.tokens.used.toLocaleString()} of {status.tokens.limit.toLocaleString()} tokens used this {status.tokens.period}, resets {formatDateTime(status.tokens.resets)}.
+        </p>
+      )}
       <div className="row wrap" style={{ alignItems: "flex-end" }}>
         <Field label="Task">
           <Segmented options={PROMPTS.map((p) => ({ id: p.id, label: p.label }))} value={prompt} onChange={setPrompt} />

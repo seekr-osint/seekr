@@ -47,7 +47,7 @@ func TestMigrationMovesAINotes(t *testing.T) {
 	s.CreatePerson(ctx, &ai)
 	s.CreatePerson(ctx, &human)
 	// Back to the schema before the AI log.
-	if _, err := s.DB().Exec(`DROP TABLE ai_log; PRAGMA user_version = 6`); err != nil {
+	if _, err := s.DB().Exec(`DROP TABLE ai_log; DROP TABLE note_suggestions; DROP TABLE note_versions; PRAGMA user_version = 6`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -58,6 +58,10 @@ func TestMigrationMovesAINotes(t *testing.T) {
 	checkSplit(t, s, ai.ID)
 	if p, _ := s.GetPerson(ctx, human.ID); p.Notes != human.Notes {
 		t.Errorf("notes without AI reports changed: %q", p.Notes)
+	}
+	// The history starts with the notes as they were found.
+	if v, _ := s.ListNoteVersions(ctx, human.ID); len(v) != 1 || v[0].Notes != human.Notes || v[0].Author != "" {
+		t.Errorf("history: %+v", v)
 	}
 }
 

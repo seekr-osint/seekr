@@ -208,7 +208,7 @@ function ItemRow({ item, personId, onEdit }: { item: Item; personId: string; onE
   );
 }
 
-export function ItemDialog({ personId, item, onClose }: { personId: string; item: Partial<Item>; onClose: () => void }) {
+export function ItemDialog({ personId, item, onClose, onSaved }: { personId: string; item: Partial<Item>; onClose: () => void; onSaved?: () => void }) {
   const isNew = !item.id;
   const [it, setIt] = useState<Partial<Item>>({ confidence: 100, ...item });
   const refresh = useRefreshPerson(personId);
@@ -233,6 +233,7 @@ export function ItemDialog({ personId, item, onClose }: { personId: string; item
   const save = useMutation({
     mutationFn: () => (isNew ? api.post<Item>(`/people/${enc(personId)}/items`, body()) : api.put<Item>(`/items/${enc(item.id!)}`, body())),
     onSuccess: () => {
+      onSaved?.();
       refresh();
       onClose();
     },

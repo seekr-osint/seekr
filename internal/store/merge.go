@@ -163,6 +163,7 @@ func (s *Store) MergePeople(ctx context.Context, keepID, otherID string) error {
 		`UPDATE evidence SET person_id = ?1 WHERE person_id = ?2`,
 		`UPDATE case_events SET person_id = ?1 WHERE person_id = ?2`,
 		`UPDATE ai_log SET person_id = ?1 WHERE person_id = ?2`,
+		`UPDATE note_suggestions SET person_id = ?1 WHERE person_id = ?2`,
 	}
 	for _, q := range steps {
 		if _, err := tx.ExecContext(ctx, q, keepID, otherID); err != nil {
@@ -194,6 +195,9 @@ func (s *Store) MergePeople(ctx context.Context, keepID, otherID string) error {
 		ethnicity=?, civil_status=?, religion=?, summary=?, avatar_id=?, updated_at=? WHERE id=?`,
 		keep.Aliases, keep.Tags, keep.Notes, keep.Birthday, keep.Gender, keep.Nationality, keep.Ethnicity,
 		keep.CivilStatus, keep.Religion, keep.Summary, keep.AvatarID, now(), keepID); err != nil {
+		return err
+	}
+	if err := recordNotes(ctx, tx, keepID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM people WHERE id = ?`, otherID); err != nil {

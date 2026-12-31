@@ -116,6 +116,8 @@ type PersonSummary struct {
 	ItemCount    int        `json:"item_count"`
 	AccountCount int        `json:"account_count"`
 	UpdatedAt    string     `json:"updated_at"`
+	// NoteMatch is the line of the notes a search found.
+	NoteMatch string `json:"note_match,omitempty"`
 }
 
 // PersonDetail bundles a person with everything attached to it.

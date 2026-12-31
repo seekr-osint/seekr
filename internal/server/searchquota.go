@@ -9,11 +9,12 @@ import (
 	"time"
 )
 
-// searchQuotaEngines maps the paid API search engines to their settings
+// searchQuotaEngines maps the paid search APIs to their settings
 // prefix: <prefix>_limit, <prefix>_period and the internal <prefix>_usage.
 var searchQuotaEngines = []struct{ engine, prefix string }{
 	{"Brave API", "brave_search"},
 	{"Google API", "google_search"},
+	{"Google Vision", "vision_search"},
 }
 
 var searchPeriods = map[string]bool{"day": true, "week": true, "month": true}
@@ -98,18 +99,19 @@ func (s *Server) handleSearchUsage(w http.ResponseWriter, r *http.Request) {
 	for _, q := range searchQuotaEngines {
 		out = append(out, s.searchUsage(r.Context(), q.engine, q.prefix, now))
 	}
+	out = append(out, s.searchUsage(r.Context(), "AI tokens", "ai_token", now))
 	writeJSON(w, http.StatusOK, out)
 }
 
-// validateSearchSetting checks the limit and period settings.
-func validateSearchSetting(k, v string) error {
+// validateLimitSetting checks the limit and period settings.
+func validateLimitSetting(k, v string) error {
 	switch {
 	case v == "":
-	case strings.HasSuffix(k, "_search_limit"):
+	case strings.HasSuffix(k, "_limit"):
 		if n, err := strconv.Atoi(v); err != nil || n < 0 {
 			return fmt.Errorf("%s must be a whole number (0 or empty = no limit)", k)
 		}
-	case strings.HasSuffix(k, "_search_period"):
+	case strings.HasSuffix(k, "_period"):
 		if !searchPeriods[v] {
 			return fmt.Errorf("%s must be day, week or month", k)
 		}

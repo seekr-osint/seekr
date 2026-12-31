@@ -52,7 +52,7 @@ func TestSearchQuota(t *testing.T) {
 	}
 	var usage []SearchUsage
 	e.do(http.MethodGet, "/api/search/usage", nil, &usage)
-	if len(usage) != 2 || usage[0].Engine != "Brave API" || usage[0].Used != 2 || usage[0].Limit != 2 || usage[0].Period != "week" {
+	if len(usage) != 4 || usage[0].Engine != "Brave API" || usage[0].Used != 2 || usage[0].Limit != 2 || usage[0].Period != "week" {
 		t.Errorf("usage: %+v", usage)
 	}
 	// A count from an earlier period no longer applies.

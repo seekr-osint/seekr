@@ -30,8 +30,10 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 **People and data**
 
 - **People** are targets or sock puppets. Each has a profile (name, aliases, birthday,
-  gender, nationality and so on), tags, and free-form notes. Reports of AI clients on their
-  work are kept in a separate AI log.
+  gender, nationality and so on), tags, and free-form notes. The search on the
+  People page also looks inside the notes and shows the matching line. Every saved version
+  of the notes is kept (up to 100 per person), so an older one can be restored or the
+  history cleared. Reports of AI clients on their work are kept in a separate AI log.
 - **Identifiers** are typed: email, phone, username, IP, address, domain, website,
   occupation, education, hobby, club, vehicle, crypto wallet, document, location and other.
   Each one records where it came from, a confidence level and optional start/end dates.
@@ -51,8 +53,11 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 - **Map** of geolocated IP addresses, photos with GPS positions and places written as
   coordinates.
 - **Image analysis**: EXIF metadata and GPS positions (shown on a map), perceptual hashes
-  to find the same picture on other people, and reverse image search links. seekr
-  deliberately has no face recognition.
+  to find the same picture on other people, and reverse image search (links to the search
+  engines, or copies on other pages through Google Cloud Vision with your own key). seekr
+  deliberately has no face recognition: it finds the same picture, not the same face.
+- **Video analysis**: transcript, speakers, readable text and location clues of an Instagram
+  reel, a TikTok, a YouTube video or an uploaded file ([below](#video-analysis)).
 
 **Cases, evidence and reports**
 
@@ -105,6 +110,7 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 | Username permutations | Likely usernames and email addresses for a name, offline |
 | Breaches & leaks | Have I Been Pwned and Intelligence X (API keys) |
 | Image analysis | EXIF/GPS, similar images in the database, reverse image search |
+| Video analysis | Downloads a video or takes an upload; transcript, who says what, where it was filmed ([below](#video-analysis)) |
 | Company search | Legal entities from GLEIF, and OpenCorporates with a token |
 | Crypto wallet | Balance of a Bitcoin, Ethereum (incl. ERC-20 tokens), Litecoin or Dogecoin address, and the addresses it transacted with |
 | Document metadata | Authors, last editors, comment authors, software and dates in PDF, Word, Excel, PowerPoint and OpenDocument files |
@@ -123,7 +129,7 @@ Programmable Search key and engine ID. Configured API engines are tried first. E
 reports every engine it tried and why it moved on, and marks the result `reliable: false`
 when no engine gave a trustworthy answer. Searches for a person in a case go through the
 case's proxy; an engine that blocks is skipped for 10 minutes, doubling up to 2 hours.
-Paid API engines (Brave, Google) can be given a limit of searches per day, week or month;
+Paid API engines (Brave, Google, Google Vision) can be given a limit of searches per day, week or month;
 once it is reached they are skipped until the period ends, and Settings shows the usage.
 
 **Workspace**
@@ -152,7 +158,7 @@ With Docker:
 docker run -p 127.0.0.1:8569:8569 -v seekr-data:/data -v seekr-config:/config ghcr.io/seekr-osint/seekr
 ```
 
-The image includes ExifTool and Chromium. For every [external tool](#external-tools)
+The image includes ExifTool, Chromium, ffmpeg and yt-dlp. For every [external tool](#external-tools)
 as well (Sherlock, Maigret, holehe, GHunt, theHarvester, SpiderFoot, PhoneInfoga,
 subfinder, Amass), use the `-full` image, which is about 1 GB bigger:
 
@@ -320,9 +326,12 @@ expand an identifier, summarize a case, find contradictions, draft a report).
 filters for social networks), reads the promising pages (`read_page`) and the dedicated
 lookups, and adds what it can corroborate as suggestions with source URLs. What it
 searched and ruled out goes to the person's **AI log** (`add_ai_log`), shown below the notes on
-the Notes tab and read by later runs (`get_ai_log`); it is not part of reports. The notes stay
-yours: the AI reads them and can add single short facts such as "Drives a brown car"
-(`add_note`, 300 characters at most), each marked with the client, the date and the source.
+the Notes tab and read by later runs (`get_ai_log`); it is not part of reports. Each report
+also lists the questions that are still open, and the next `research_person` prompt starts
+with them. The notes stay yours: the AI reads them and can suggest single short facts such as
+"Drives a brown car" (`add_note`, 300 characters at most). They wait under *Suggested notes*
+on the Notes tab, where you keep them (marked with the client, the date and the source), turn
+them into an identifier or remove them. A removed note is not suggested again.
 It saves pictures with `save_image`: profile pictures of the person's accounts and photos
 in articles that name them (`read_page` lists a page's images). A picture is stored once per person:
 the same profile picture on GitHub and LinkedIn, even resized or re-compressed, is recognised by
@@ -438,6 +447,36 @@ Guardrails:
   alerts), and every tool call is written to the audit log.
 - Read-only tokens and `--read-only` hide all tools that change data.
 
+### Video analysis
+
+*Tools → Video analysis* and the AI tool `analyze_video` download a public video (Instagram,
+TikTok, YouTube, X, Facebook and the other sites yt-dlp supports) or take an uploaded file.
+seekr then sends up to 20 still pictures and the transcript to a model and gets back what
+happens, who says what in an interview, the readable text, and where it was filmed, each place
+with its evidence and a confidence. You can add a question of your own.
+
+What it needs:
+
+- **ffmpeg** and, for links, **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** in one of the
+  places listed under [External tools](#external-tools) (`pipx install "yt-dlp[default]"`; the
+  Docker image has both, `--build-arg WITH_YTDLP=0` leaves yt-dlp out). Keep yt-dlp up to date:
+  sites change often. For YouTube it also needs a JavaScript runtime such as Deno.
+- the **built-in AI agent's API** with a model that accepts images (*Model for pictures*, if the
+  main model does not).
+- a **speech-to-text model** behind an OpenAI-compatible `/audio/transcriptions` API for the
+  transcript. Models with `diarize` in the name also separate the speakers; with others the
+  model works out who speaks from the pictures and the content.
+
+Things to know:
+
+- Instagram often refuses downloads without a login. With a saved [site login](#site-logins)
+  seekr uses it, at the same pace, daily limit and pause rules as for pages.
+- People are named only when a caption, on-screen text or the speech names them, never from
+  their face. For private homes the model is asked for the town, not the building.
+- Videos can be up to 60 minutes and 500 MB. The file is deleted after the analysis. The
+  pictures and the sound go to the API providers you set up.
+- Speakers and places are conclusions of a model from a few still pictures: verify them.
+
 ### Custom account services
 
 You can add services to the username scan without writing code. Edit them in Settings →
@@ -497,6 +536,10 @@ Groq, Mistral, a local Ollama or LM Studio, or a hosted gateway. An admin sets i
 - **API key** (stored like the other secrets, never shown again)
 - **Model**, the provider's model ID. It must support tool (function) calling.
 - **Tool calls per run** (default 40, at most 150)
+- **Token limits** (optional): per run, and per day, week or month for all runs together,
+  including video analysis. When little is left the model is told to write its log and finish;
+  at the limit the run stops and can be resumed later. Limits are checked before each request,
+  so the last one can go over by its own size.
 
 *Test connection* sends one request with a test tool and says whether the model called it.
 

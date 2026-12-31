@@ -341,6 +341,33 @@ CREATE TABLE ai_log (
 );
 CREATE INDEX ai_log_person ON ai_log(person_id, created_at);
 `,
+	// v8: open questions of AI reports, notes suggested by AI clients, and
+	// the history of the notes (starting with the current ones).
+	`
+ALTER TABLE ai_log ADD COLUMN open_questions TEXT;
+CREATE TABLE note_suggestions (
+	id         TEXT PRIMARY KEY,
+	person_id  TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+	text       TEXT NOT NULL,
+	source_url TEXT NOT NULL DEFAULT '',
+	source     TEXT NOT NULL DEFAULT '',
+	status     TEXT NOT NULL DEFAULT 'pending',
+	created_at TEXT NOT NULL,
+	decided_by TEXT NOT NULL DEFAULT '',
+	decided_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX note_suggestions_person ON note_suggestions(person_id, status);
+CREATE TABLE note_versions (
+	id         TEXT PRIMARY KEY,
+	person_id  TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+	notes      TEXT NOT NULL,
+	author     TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL
+);
+CREATE INDEX note_versions_person ON note_versions(person_id);
+INSERT INTO note_versions (id, person_id, notes, created_at)
+	SELECT lower(hex(randomblob(10))), id, notes, updated_at FROM people WHERE notes <> '';
+`,
 }
 
 // dataMigrations run after the SQL of the migration with the same version,

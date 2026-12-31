@@ -13,7 +13,7 @@ import { CareerTimeline, PlacesTimeline, PLACE_KINDS, currentPlace, formatYM } f
 import type { Item } from "../../lib/types";
 
 function pick(p: PersonDetail): Person {
-  const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, profile_suggestions: _s, ...core } = p;
+  const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, profile_suggestions: _s, note_suggestions: _n, ...core } = p;
   return core;
 }
 
