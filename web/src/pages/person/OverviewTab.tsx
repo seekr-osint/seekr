@@ -13,7 +13,7 @@ import { CareerTimeline, PlacesTimeline, PLACE_KINDS, currentPlace, formatYM } f
 import type { Item } from "../../lib/types";
 
 function pick(p: PersonDetail): Person {
-  const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, profile_suggestions: _s, note_suggestions: _n, ...core } = p;
+  const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, profile_suggestions: _s, note_suggestions: _n, person_suggestions: _p, cases: _c, ...core } = p;
   return core;
 }
 
@@ -30,6 +30,16 @@ export function OverviewTab({ person, onTab }: { person: PersonDetail; onTab: (t
     <div className="grid-2">
       <div className="stack">
         {!!person.profile_suggestions?.length && <ProfileSuggestions personId={person.id} list={person.profile_suggestions} />}
+        {!!person.person_suggestions?.length && (
+          <div className="notice-bar" style={{ marginBottom: 0 }}>
+            <span className="grow">
+              <strong>{person.person_suggestions.length}</strong> suggested {person.person_suggestions.length === 1 ? "person" : "people"} connected to {person.name} need review.
+            </span>
+            <Button size="sm" onClick={() => onTab("relations")}>
+              Review
+            </Button>
+          </div>
+        )}
         <Card
           title="Profile"
           actions={!editing && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setEditing(true)}>Edit</Button>}

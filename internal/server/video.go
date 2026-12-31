@@ -57,6 +57,7 @@ type videoMeta struct {
 	Tags        []string `json:"tags,omitempty"`
 	WebpageURL  string   `json:"webpage_url,omitempty"`
 	Extractor   string   `json:"extractor_key,omitempty"`
+	Duration    float64  `json:"duration,omitempty"`
 }
 
 type transcriptLine struct {
@@ -328,6 +329,42 @@ func clock(sec float64) string {
 // downloadVideo downloads one video with yt-dlp, with the saved login of the
 // site if there is one, and returns the file and its details.
 func (s *Server) downloadVideo(ctx context.Context, dir, rawURL, personID string) (string, videoMeta, error) {
+	return s.downloadVideoWithin(ctx, dir, rawURL, personID, videoLimits{Bytes: maxVideoBytes, Seconds: maxVideoSeconds, Quality: "720"})
+}
+
+// videoLimits restrict what yt-dlp downloads.
+type videoLimits struct {
+	Bytes   int64
+	Seconds int
+	Quality string // "audio" or the largest height, such as "720"
+	Since   string // YYYY-MM-DD
+	MP4     bool   // prefer files that browsers play
+}
+
+// args returns the yt-dlp options of the limits. Without ffmpeg only formats
+// that need no merging can be used.
+func (l videoLimits) args(ffmpeg bool) []string {
+	filter := fmt.Sprintf("!is_live & duration <=? %d", l.Seconds)
+	if l.Since != "" {
+		filter += " & upload_date >=? " + strings.ReplaceAll(l.Since, "-", "")
+	}
+	out := []string{"--match-filters", filter, "--max-filesize", strconv.FormatInt(l.Bytes, 10)}
+	h := l.Quality
+	switch {
+	case h == "audio":
+		out = append(out, "-f", "ba[ext=m4a]/ba")
+	case !ffmpeg:
+		out = append(out, "-f", "b[height<="+h+"]/b")
+	default:
+		out = append(out, "-f", "bv*[height<="+h+"]+ba/b[height<="+h+"]/bv*+ba/b")
+	}
+	if l.MP4 && h != "audio" {
+		out = append(out, "-S", "vcodec:h264,acodec:aac")
+	}
+	return out
+}
+
+func (s *Server) downloadVideoWithin(ctx context.Context, dir, rawURL, personID string, lim videoLimits) (string, videoMeta, error) {
 	var meta videoMeta
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -346,38 +383,19 @@ func (s *Server) downloadVideo(ctx context.Context, dir, rawURL, personID string
 		// address a page points it to.
 		"--use-extractors", "default,-generic",
 		"--no-playlist", "--playlist-items", "1", "--no-write-playlist-metafiles",
-		"--match-filters", fmt.Sprintf("!is_live & duration <=? %d", maxVideoSeconds),
-		"--max-filesize", strconv.Itoa(maxVideoBytes),
-		"-f", "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b",
 		"--socket-timeout", "30", "--retries", "2",
 		"--write-info-json", "-o", "video.%(ext)s", "-o", "infojson:video",
 	}
-	if p := findTool(ffmpegTool); p != "" {
-		args = append(args, "--ffmpeg-location", p)
+	ffmpeg := findTool(ffmpegTool)
+	if ffmpeg != "" {
+		args = append(args, "--ffmpeg-location", ffmpeg)
 	}
-	proxy := s.Config.Scan.Proxy
-	if personID != "" {
-		proxy = firstNonEmpty(s.Store.PersonProxy(ctx, personID), proxy)
+	args = append(args, lim.args(ffmpeg != "")...)
+	conn, sess, err := s.ytdlpConnection(ctx, dir, u.Hostname(), personID)
+	if err != nil {
+		return "", meta, err
 	}
-	sess := s.sessionFor(ctx, u.Hostname())
-	if sess != nil {
-		// As for pages: a login keeps to its own connection, pace and limit.
-		proxy = firstNonEmpty(sess.Proxy, s.Config.Scan.Proxy)
-		if err := s.useSession(ctx, sess.Domain); err != nil {
-			return "", meta, err
-		}
-		jar := filepath.Join(dir, "cookies.txt")
-		if err := os.WriteFile(jar, []byte(netscapeCookies(sess.Cookies)), 0o600); err != nil {
-			return "", meta, err
-		}
-		args = append(args, "--cookies", jar)
-		if sess.UserAgent != "" {
-			args = append(args, "--user-agent", sess.UserAgent)
-		}
-	}
-	if proxy != "" {
-		args = append(args, "--proxy", proxy)
-	}
+	args = append(args, conn...)
 	out, stderr, err := runMedia(ctx, dir, bin, append(args, "--", u.String())...)
 	if ctx.Err() != nil {
 		return "", meta, ctx.Err()
@@ -388,6 +406,14 @@ func (s *Server) downloadVideo(ctx context.Context, dir, rawURL, personID string
 			meta.Tags = meta.Tags[:30]
 		}
 		meta.Description = truncate(meta.Description, 5000)
+	}
+	// Checked before looking for a file: when only the picture is too large,
+	// the sound is still on the disk.
+	if err == nil && strings.Contains(string(out), "larger than max-filesize") {
+		if sess != nil {
+			s.noteSessionUse(ctx, sess.Domain, "ok")
+		}
+		return "", meta, videoErr(http.StatusRequestEntityTooLarge, "the video is larger than %d MB", lim.Bytes>>20)
 	}
 	file := ""
 	files, _ := filepath.Glob(filepath.Join(dir, "video.*"))
@@ -406,9 +432,12 @@ func (s *Server) downloadVideo(ctx context.Context, dir, rawURL, personID string
 		if sess != nil {
 			s.noteSessionUse(ctx, sess.Domain, "ok")
 		}
-		text := string(out)
-		if strings.Contains(text, "does not pass filter") || strings.Contains(text, "larger than max-filesize") {
-			return "", meta, videoErr(http.StatusUnprocessableEntity, "the video is live, longer than %d minutes or larger than %d MB", maxVideoSeconds/60, maxVideoBytes>>20)
+		if strings.Contains(string(out), "does not pass filter") {
+			older := ""
+			if lim.Since != "" {
+				older = ", older than " + lim.Since
+			}
+			return "", meta, videoErr(http.StatusUnprocessableEntity, "the video is live%s or longer than %d minutes", older, lim.Seconds/60)
 		}
 		return "", meta, videoErr(http.StatusUnprocessableEntity, "there is no video at this address")
 	}
@@ -426,6 +455,34 @@ func (s *Server) downloadVideo(ctx context.Context, dir, rawURL, personID string
 		hint = " An admin can add a login for the site in Settings → Site logins, or the video can be uploaded as a file."
 	}
 	return "", meta, videoErr(http.StatusBadGateway, "the video could not be downloaded: %s%s", msg, hint)
+}
+
+// ytdlpConnection returns the yt-dlp options for the proxy and the saved
+// login (if there is one) for a site, and counts the use of the login.
+func (s *Server) ytdlpConnection(ctx context.Context, dir, host, personID string) (args []string, sess *SiteSession, err error) {
+	proxy := s.Config.Scan.Proxy
+	if personID != "" {
+		proxy = firstNonEmpty(s.Store.PersonProxy(ctx, personID), proxy)
+	}
+	if sess = s.sessionFor(ctx, host); sess != nil {
+		// As for pages: a login keeps to its own connection, pace and limit.
+		proxy = firstNonEmpty(sess.Proxy, s.Config.Scan.Proxy)
+		if err := s.useSession(ctx, sess.Domain); err != nil {
+			return nil, nil, err
+		}
+		jar := filepath.Join(dir, "cookies.txt")
+		if err := os.WriteFile(jar, []byte(netscapeCookies(sess.Cookies)), 0o600); err != nil {
+			return nil, nil, err
+		}
+		args = append(args, "--cookies", jar)
+		if sess.UserAgent != "" {
+			args = append(args, "--user-agent", sess.UserAgent)
+		}
+	}
+	if proxy != "" {
+		args = append(args, "--proxy", proxy)
+	}
+	return args, sess, nil
 }
 
 // ytdlpError returns the reason from yt-dlp's error output, without its

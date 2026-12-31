@@ -79,6 +79,16 @@ func (s *Server) handleToolGitHubEmails(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, res)
 }
 
+func (s *Server) handleToolGitHubDotfiles(w http.ResponseWriter, r *http.Request) {
+	d := &tools.DotfilesScanner{HTTP: s.HTTP, Token: s.githubToken(r.Context())}
+	res, err := d.Scan(r.Context(), urlParam(r, "username"))
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (s *Server) handleToolSearch(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if q == "" {

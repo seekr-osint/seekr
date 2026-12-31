@@ -39,12 +39,16 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
   Each one records where it came from, a confidence level and optional start/end dates.
   Emails, phone numbers, IPs and domains can be looked up in place, and the result is stored
   with the identifier.
-- **Accounts**: scan a username on 38 built-in services, plus over a thousand more from the
+- **Accounts**: scan a username on 40 built-in services, plus over a thousand more from the
   [site lists](#site-lists-sherlock-maigret-whatsmyname) of Sherlock, Maigret and
   WhatsMyName if you enable them. Found accounts wait for you to
-  confirm or reject them. Rejected accounts are not suggested again. When you re-check an
+  confirm or reject them. Epic Games has no public check, so usernames have a link that copies
+  the name and opens epic-lookup.com for a search by hand. Rejected accounts are not suggested again. When you re-check an
   account, seekr keeps a history of every profile change, including display name, bio,
-  picture and fields. You can save profile pictures to the person's media.
+  picture and fields. It also keeps a copy of each profile picture, so old pictures stay
+  visible after they are replaced (Settings turns this off). You can save profile pictures to
+  the person's media. For YouTube accounts seekr can
+  [download the channel's videos](#channel-videos).
 - **Relations** between people (partner, family, colleague, "alias of", …) and
   **organizations** with roles and dates.
 - **Media gallery** per person: upload images, add them from a URL or save them from accounts,
@@ -108,6 +112,7 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 | IP lookup | Geolocation, network owner via RDAP, reverse DNS |
 | Domain & WHOIS | DNS records, RDAP registration, subdomains from certificate transparency, raw WHOIS |
 | GitHub emails | Author addresses from a user's public commits |
+| GitHub dotfiles | Scans a user's public dotfiles repositories for secrets and personal data committed by mistake: private keys, API tokens, cloud credentials and email addresses |
 | Search & dorks | Query builder for search operators; run the query here (optional API engines first: SearXNG, Brave Search API, Google Programmable Search; then DuckDuckGo with fallback to Google, Bing, Brave and Mojeek; hits that ignore quoted phrases or `site:` are dropped and the engine counts as failed) or open it in Google, Bing, DDG, Yandex, Brave or Mojeek |
 | Telegram channels | Public channel info and message history, no account needed |
 | Wayback Machine | Archived snapshots of a URL |
@@ -348,11 +353,17 @@ of them. Notes:
 seekr includes a [Model Context Protocol](https://modelcontextprotocol.io) server with
 over 40 tools: search and read people and cases, run lookups and username scans (optionally
 with the site lists), run external tools, read document metadata, search code and pastes,
-load social connections, compute sun positions, propose identifiers, accounts and
+scan a user's GitHub dotfiles for leaked secrets, load social connections, compute sun positions, propose identifiers, accounts and
 relations, suggest profile fields (birthday, nationality, gender, civil status, aliases…), search
 the web and read pages, capture pages and draft reports. It also offers
 resources (`seekr://person/{id}`, `seekr://case/{id}`) and prompts (research a person online,
 expand an identifier, summarize a case, find contradictions, draft a report).
+
+**Suggested people.** When the AI comes across someone who is not recorded yet but is related
+to the person it researches, or part of one of their cases, it suggests them (`suggest_person`)
+with the connection, the source and the identifiers it found. Suggestions wait on the
+*Relations* tab. Nobody is created until you accept: there you can change the name and relation,
+choose the cases, or link someone you already recorded. Rejected people are not suggested again.
 
 **Research a person with AI.** On a person's page, *Research with AI* shows the
 `research_person` prompt. A connected client reads the current report
@@ -510,6 +521,31 @@ Things to know:
 - Videos can be up to 60 minutes and 500 MB. The file is deleted after the analysis. The
   pictures and the sound go to the API providers you set up.
 - Speakers and places are conclusions of a model from a few still pictures: verify them.
+
+### Channel videos
+
+The film icon on a YouTube account opens *Download videos*. It keeps the newest videos of the
+channel on the server, once or automatically for new uploads (off by default). It needs yt-dlp
+and works best with ffmpeg; see [Video analysis](#video-analysis). Set the limits per account:
+
+| Option | Default | Range |
+| --- | --- | --- |
+| Newest videos to look at | 10 | 1–500 |
+| Size per video | 200 MB | 1–10,000 MB |
+| Size of all videos of the account | 2,000 MB | 1–1,000,000 MB |
+| Length per video | 30 minutes | 1–1,440 minutes |
+| Quality | 720p | sound only, 360p, 480p, 720p, 1080p |
+| Uploaded since | any date | |
+| Shorts | left out | |
+| Check for new videos | every 24 hours, when switched on | 6–720 hours |
+
+All accounts together may use 10 GB, which you can change in Settings, and seekr always leaves
+1 GB free on the disk (not checked on Windows). When a total limit is reached the download stops; older videos are never
+deleted to make room. A video you delete is not downloaded again.
+
+The files are in `videos/` in the data folder, not in the database. **Backups and exports do
+not contain them**, so copy that folder yourself if you need it. Deleting the account or the
+person deletes its videos.
 
 ### Custom account services
 

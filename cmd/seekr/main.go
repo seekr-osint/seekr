@@ -155,6 +155,8 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	defer srv.Finish(10 * time.Second)
+	srv.VideosDir = filepath.Join(filepath.Dir(dbPath), "videos")
 	ln, err := net.Listen("tcp", cfg.Server.Listen)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w (is seekr already running? use --listen to pick another port)", cfg.Server.Listen, err)
@@ -570,6 +572,7 @@ func mcpCmd(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	defer srv.Finish(30 * time.Second)
 	actor, err := srv.MCPActor(ctx, *token, *readOnly)
 	if err != nil {
 		return err

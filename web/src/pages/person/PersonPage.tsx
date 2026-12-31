@@ -200,6 +200,7 @@ function PersonCases({ personId }: { personId: string }) {
     mutationFn: (caseId: string) => api.put(`/cases/${enc(caseId)}/people/${enc(personId)}`, {}),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["person-cases", personId] });
+      qc.invalidateQueries({ queryKey: ["person", personId] });
       qc.invalidateQueries({ queryKey: ["cases"] });
       setAdding(false);
     },

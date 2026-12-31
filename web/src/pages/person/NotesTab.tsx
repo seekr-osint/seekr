@@ -52,7 +52,7 @@ function Notes({ person }: { person: PersonDetail }) {
     setChecking(true);
     try {
       const latest = await api.get<PersonDetail>(`/people/${enc(person.id)}`);
-      const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, profile_suggestions: _s, note_suggestions: _n, ...core } = latest;
+      const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, profile_suggestions: _s, note_suggestions: _n, person_suggestions: _p, cases: _c, ...core } = latest;
       const merged = withAppended(base.current, notes, latest.notes);
       base.current = latest.notes;
       setNotes(merged);

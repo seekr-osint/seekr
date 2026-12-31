@@ -137,8 +137,10 @@ func (s *Store) DeleteAccount(ctx context.Context, id string) error {
 
 // AccountHistory returns the snapshots of an account, newest first.
 func (s *Store) AccountHistory(ctx context.Context, accountID string) ([]AccountSnapshot, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, account_id, display_name, bio, avatar_url, data, taken_at
-		FROM account_snapshots WHERE account_id=? ORDER BY taken_at DESC, rowid DESC`, accountID)
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.account_id, s.display_name, s.bio, s.avatar_url, s.data, s.taken_at,
+		COALESCE(v.id,''), COALESCE(v.created_at,'')
+		FROM account_snapshots s LEFT JOIN account_avatars v ON v.id = s.avatar_id
+		WHERE s.account_id=? ORDER BY s.taken_at DESC, s.rowid DESC`, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +148,7 @@ func (s *Store) AccountHistory(ctx context.Context, accountID string) ([]Account
 	out := []AccountSnapshot{}
 	for rows.Next() {
 		var sn AccountSnapshot
-		if err := rows.Scan(&sn.ID, &sn.AccountID, &sn.DisplayName, &sn.Bio, &sn.AvatarURL, &sn.Data, &sn.TakenAt); err != nil {
+		if err := rows.Scan(&sn.ID, &sn.AccountID, &sn.DisplayName, &sn.Bio, &sn.AvatarURL, &sn.Data, &sn.TakenAt, &sn.AvatarID, &sn.AvatarSavedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, sn)

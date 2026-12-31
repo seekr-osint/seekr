@@ -79,6 +79,15 @@ func (s *Store) CreateItem(ctx context.Context, it *Item) error {
 }
 
 func (s *Store) createItem(ctx context.Context, x execer, it *Item) error {
+	err := s.insertItem(ctx, x, it)
+	if err == nil {
+		s.TouchPerson(ctx, it.PersonID)
+	}
+	return err
+}
+
+// insertItem adds the item only, so it can be used in a transaction.
+func (s *Store) insertItem(ctx context.Context, x execer, it *Item) error {
 	if it.ID == "" {
 		it.ID = NewID()
 	}
@@ -93,9 +102,6 @@ func (s *Store) createItem(ctx context.Context, x execer, it *Item) error {
 	_, err := x.ExecContext(ctx, `INSERT INTO items (`+itemCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		it.ID, it.PersonID, it.Kind, it.Value, it.Label, it.StartDate, it.EndDate, it.Source,
 		it.Confidence, it.Status, it.Data, it.CreatedAt, it.UpdatedAt)
-	if err == nil {
-		s.TouchPerson(ctx, it.PersonID)
-	}
 	return err
 }
 

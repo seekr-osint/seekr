@@ -716,6 +716,12 @@ func mcpTools() []mcpTool {
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.get(ctx, "/tools/github/"+pe(argStr(a, "username"))+"/emails")
 			}},
+		{name: "scan_github_dotfiles", title: "Scan GitHub dotfiles", lookup: true,
+			description: "Scan a GitHub user's public dotfiles repositories for secrets and personal data committed by mistake: private keys, API tokens, cloud credentials and email addresses. Returns findings by severity with the file and line.",
+			schema:      obj([]string{"username"}, map[string]any{"username": str("GitHub username")}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				return m.get(ctx, "/tools/github/"+pe(argStr(a, "username"))+"/dotfiles")
+			}},
 		{name: "web_search", title: "Web search", lookup: true,
 			description: "Search the web. Configured API engines (SearXNG, Brave Search API, Google Programmable Search) go first, then DuckDuckGo, Google, Bing, Brave, Mojeek. Supports quotes, OR and site:. " +
 				"Hits that do not contain the quoted phrases or are not on the site: filter are dropped, and an engine that returns only such hits counts as failed. " +
@@ -814,7 +820,7 @@ func mcpTools() []mcpTool {
 
 		// --- write (suggestions only) ---
 		{name: "create_person", title: "Create person", write: true,
-			description: "Create a new person. Use search_people first to avoid duplicates. The person is tagged ai-created.",
+			description: "Create a new person right away. Only for people the investigator asked you to create; people you come across while researching someone go through suggest_person. Use search_people first to avoid duplicates. The person is tagged ai-created.",
 			schema: obj([]string{"name"}, map[string]any{"name": str("Full name or best known name"), "summary": str("One-line summary"),
 				"case_id": str("Optional case to add the person to")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
@@ -837,6 +843,30 @@ func mcpTools() []mcpTool {
 					}
 				}
 				return v, nil
+			}},
+		{name: "suggest_person", title: "Suggest person", write: true,
+			description: "Suggest a new person who is connected to the person you research, by a relation (relative, partner, colleague, business partner…) or because they play a part in a case that person is in. Nothing is created until the investigator accepts. " +
+				"Use search_people first: when the person is already recorded, use add_relation or add_to_case instead. Suggest people who matter to the investigation and whose connection a source shows, not every follower, contact or namesake, and no children. " +
+				"The answer lists matches when someone recorded has the same name or identifier.",
+			schema: obj([]string{"person_id", "name", "reason"}, map[string]any{
+				"person_id": str("ID of the person you research"), "name": str("Full name or best known name of the suggested person"),
+				"relation":   str("What the suggested person is to the researched one, e.g. sibling, spouse, colleague, business partner. Required without case_id"),
+				"case_id":    str("Case of the researched person that the suggested one is part of (get_person lists them). Required without relation"),
+				"summary":    str("One line on who they are"),
+				"reason":     str("How they are connected and what shows it"),
+				"source_url": str("URL where you found the connection"),
+				"identifiers": map[string]any{"type": "array", "maxItems": maxSuggestedIdentifiers, "description": "Identifiers of the suggested person that the source shows",
+					"items": obj([]string{"kind", "value"}, map[string]any{"kind": enumStr("Identifier kind", identifierKinds...), "value": str("Value")})},
+				"confidence": num("Your confidence in the connection in percent (max 90)", 1, 90)}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				body := map[string]any{"confidence": min(max(argInt(a, "confidence", 50), 1), 90)}
+				for _, k := range []string{"name", "relation", "case_id", "summary", "reason", "source_url"} {
+					body[k] = argStr(a, k)
+				}
+				if ids, ok := a["identifiers"].([]any); ok {
+					body["identifiers"] = ids
+				}
+				return m.do(ctx, http.MethodPost, "/people/"+pe(argStr(a, "person_id"))+"/person-suggestions", body)
 			}},
 		{name: "add_identifier", title: "Suggest identifier", write: true,
 			description: "Suggest an identifier (email, username, phone…) for a person. It is stored as an unreviewed suggestion with your reasoning; an investigator confirms or rejects it. " +
@@ -1159,7 +1189,7 @@ seekr stores **people** (targets and sock puppets) with typed **identifiers**, *
 2. Check the case: ` + "`get_case`" + ` shows the purpose and other info.
 3. Pivot from known identifiers: ` + "`expand_person`" + ` runs seekr's transforms with caps, or use individual lookups (` + "`scan_username`, `lookup_email`, `github_emails`, `lookup_domain`" + ` …).
 4. Research online: ` + "`get_person_report`" + ` for the current dossier, ` + "`web_search`" + ` with precise queries (quoted names and usernames, site: filters), then ` + "`read_page`" + ` on promising results. The ` + "`research_person`" + ` prompt walks through this.
-5. Record findings: ` + "`add_identifier`" + ` (always with a reason and honest confidence), ` + "`propose_profile_field`" + ` (birthday, nationality, aliases…), ` + "`propose_account`" + `, ` + "`add_relation`" + `, ` + "`add_note`" + ` (one short fact that fits nowhere else, such as "Drives a brown car"). Reports on your own work go to ` + "`add_ai_log`" + `, never into the notes.
+5. Record findings: ` + "`add_identifier`" + ` (always with a reason and honest confidence), ` + "`propose_profile_field`" + ` (birthday, nationality, aliases…), ` + "`propose_account`" + `, ` + "`add_relation`" + ` (between recorded people), ` + "`suggest_person`" + ` (someone not recorded yet who is related or part of the same case), ` + "`add_note`" + ` (one short fact that fits nowhere else, such as "Drives a brown car"). Reports on your own work go to ` + "`add_ai_log`" + `, never into the notes.
 6. Ask a person when a page needs their login, or a saved login is paused or used up: ` + "`request_visit`" + ` with a specific reason. The investigator opens it in their own browser and captures it with the seekr extension; check ` + "`list_visits`" + ` and read captures with ` + "`read_capture`" + `. The investigator may also capture pages without being asked: ` + "`list_evidence`" + ` lists every capture of a person or case.
 7. Preserve sources: ` + "`capture_evidence`" + ` saves the page with a SHA-256 hash.
 
@@ -1215,6 +1245,7 @@ var mcpPrompts = []mcpPrompt{
 				"5. When a page needs a login seekr does not have, a login is paused or used up, or a page matters enough that a person should look at it, use request_visit with a specific reason instead of guessing. First check list_visits and list_evidence for this person: read pages that were captured since (read_capture) and do not ask again for pending or dismissed ones.\n" +
 				"6. Corroborate before attributing: the same username or name is not the same person. Require at least one independent link (shared email, photo, location plus employer, links between profiles, matching writing). Note conflicts.\n" +
 				"7. Record findings: add_identifier (for occupation and education one item per position or degree with title, organization and dates, never a whole career in one item), propose_profile_field (birthday, nationality, gender, civil status, aliases) and propose_account for each solid lead with the source URL in the label or note and an honest confidence; capture_evidence for key public pages; add_relation only with clear support.\n" +
+				"   When a source shows someone who matters and is not recorded yet (a relative, partner, close colleague, business partner, or another person involved in one of the cases above), check search_people and then use suggest_person with the relation or the case_id, the reason and the source URL. Suggest only clear connections, never whole follower lists, and no children. The investigator decides who is added; do not research these people further in this run.\n" +
 				"   Save pictures with save_image: the profile picture of every account you attribute to the person, and photos in articles, posts or team pages where the page clearly identifies the person (caption, alt text or text naming them). Say in the caption who is shown and where. Skip logos, stock photos, default avatars and group photos where you cannot tell who is who. A duplicate result means the same picture is already saved: note it as a link between the sources.\n" +
 				"   Use add_note for a useful detail that fits no identifier or profile field, one short sentence each with its source_url (e.g. \"Drives a brown car\"). The investigator reviews them.\n" +
 				"   When a video could answer a question (an interview, a talk, a clip filmed at an unknown place), use analyze_video with that question. Use reverse_image_search for a profile picture whose reuse elsewhere would confirm or rule out an account. Both are limited: only for leads that matter.\n" +

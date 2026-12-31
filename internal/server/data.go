@@ -88,11 +88,24 @@ func (s *Server) handleGetPerson(w http.ResponseWriter, r *http.Request) {
 	d.Relations = rels
 	pending, _ := s.Store.ListProfileSuggestions(r.Context(), d.ID, store.SuggestionPending)
 	notes, _ := s.Store.ListNoteSuggestions(r.Context(), d.ID, store.SuggestionPending)
+	people, _ := s.personSuggestions(r, d.ID, store.SuggestionPending)
+	type caseRef struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	cases := []caseRef{}
+	if cs, err := s.visibleCases(r.Context(), actorFrom(r.Context()), d.ID); err == nil {
+		for _, c := range cs {
+			cases = append(cases, caseRef{c.ID, c.Name})
+		}
+	}
 	writeJSON(w, http.StatusOK, struct {
 		store.PersonDetail
 		ProfileSuggestions []store.ProfileSuggestion `json:"profile_suggestions"`
 		NoteSuggestions    []store.NoteSuggestion    `json:"note_suggestions"`
-	}{d, pending, notes})
+		PersonSuggestions  []store.PersonSuggestion  `json:"person_suggestions"`
+		Cases              []caseRef                 `json:"cases"`
+	}{d, pending, notes, people, cases})
 }
 
 func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) {
@@ -141,6 +154,7 @@ func (s *Server) handleDeletePerson(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	s.removeDeletedVideos(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -167,6 +181,12 @@ func (s *Server) handleMarkdown(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "\n## Suggested notes (not reviewed yet)\n\n")
 		for _, g := range gs {
 			io.WriteString(w, g.Line()+"\n")
+		}
+	}
+	if gs, err := s.personSuggestions(r, d.ID, store.SuggestionPending); err == nil && len(gs) > 0 {
+		io.WriteString(w, "\n## Suggested people (not reviewed yet)\n\n")
+		for _, g := range gs {
+			fmt.Fprintf(w, "- %s: %s (%d%%, from %s): %s\n", mdLine(g.Name), mdLine(connection(g)), g.Confidence, mdLine(g.Source), mdLine(g.Reason))
 		}
 	}
 	// Captured pages, with their IDs so an AI client can open them with
@@ -446,6 +466,7 @@ func (s *Server) handleScanPerson(w http.ResponseWriter, r *http.Request) {
 	}
 	svcs := s.selectServicesFrom(body.Services, body.Sources)
 	results := s.scannerFor(ctx, personID).Scan(ctx, body.Username, svcs)
+	var found []store.Account
 	for _, res := range results {
 		if res.Status != accounts.StatusFound {
 			continue
@@ -455,7 +476,9 @@ func (s *Server) handleScanPerson(w http.ResponseWriter, r *http.Request) {
 			s.writeStoreError(w, err)
 			return
 		}
+		found = append(found, a)
 	}
+	s.keepAvatars(ctx, found)
 	// Remember the username as an identifier.
 	items, _ := s.Store.ListItems(ctx, personID)
 	known := false
@@ -548,6 +571,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	s.removeDeletedVideos(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -572,6 +596,7 @@ func (s *Server) handleRefreshAccount(w http.ResponseWriter, r *http.Request) {
 			s.writeStoreError(w, err)
 			return
 		}
+		s.keepAvatar(ctx, updated)
 		writeJSON(w, http.StatusOK, map[string]any{"status": res.Status, "account": updated})
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{"status": res.Status, "error": res.Error, "account": a})

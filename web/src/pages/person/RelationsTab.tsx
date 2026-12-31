@@ -9,6 +9,7 @@ import { Button, Card, Dialog, Empty, Field, useConfirm, useToast } from "../../
 import { useInfo } from "../../App";
 import { useRefreshPerson } from "./PersonPage";
 import { PossibleLinks } from "./automation";
+import { SuggestedPeople } from "./SuggestedPeople";
 
 export function RelationsTab({ person }: { person: PersonDetail }) {
   const [addRel, setAddRel] = useState(false);
@@ -22,6 +23,11 @@ export function RelationsTab({ person }: { person: PersonDetail }) {
 
   return (
     <div className="grid-2">
+      {!!person.person_suggestions?.length && (
+        <div style={{ gridColumn: "1 / -1" }}>
+          <SuggestedPeople person={person} />
+        </div>
+      )}
       <Card title="People" actions={<Button size="sm" icon={<Plus />} onClick={() => setAddRel(true)}>Add</Button>} bodyless>
         {person.relations.length === 0 ? (
           <Empty title="No relations">Link family, friends, colleagues or other identities of the same person.</Empty>

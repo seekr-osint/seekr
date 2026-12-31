@@ -53,6 +53,10 @@ export function mediaUrl(id: string) {
   return `/api/media/${enc(id)}`;
 }
 
+export function snapshotAvatarUrl(accountId: string, avatarId: string) {
+  return `/api/accounts/${enc(accountId)}/avatars/${enc(avatarId)}`;
+}
+
 export function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);
