@@ -54,8 +54,8 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
   coordinates.
 - **Image analysis**: EXIF metadata and GPS positions (shown on a map), perceptual hashes
   to find the same picture on other people, and reverse image search (links to the search
-  engines, or copies on other pages through Google Cloud Vision with your own key). seekr
-  deliberately has no face recognition: it finds the same picture, not the same face.
+  engines, or copies on other pages through Google Cloud Vision with your own key). It finds
+  copies of the same picture, also cropped or edited ones.
 - **Video analysis**: transcript, speakers, readable text and location clues of an Instagram
   reel, a TikTok, a YouTube video or an uploaded file ([below](#video-analysis)).
 
