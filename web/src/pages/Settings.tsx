@@ -15,6 +15,7 @@ import { useServices } from "./person/AccountsTab";
 import { RegionSelect } from "../components/RegionSelect";
 import { TwoFactorCard } from "../components/twoFactor";
 import { CSVImport } from "../components/csvImport";
+import { ScheduledBackups } from "../components/backups";
 
 type SectionId = "general" | "integrations" | "access" | "data" | "services";
 
@@ -75,6 +76,7 @@ export default function Settings() {
           <>
             {admin && <Data />}
             {admin && <CSVImport />}
+            {admin && <ScheduledBackups />}
             <Exports info={i} />
           </>
         )}

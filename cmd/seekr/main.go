@@ -183,6 +183,7 @@ func serve(args []string) error {
 		httpSrv.Shutdown(shutdown)
 	}()
 	srv.StartMonitors(ctx)
+	srv.StartBackups(ctx)
 	if *browser && web.FS() != nil {
 		go openBrowser(url)
 	}

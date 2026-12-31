@@ -47,7 +47,7 @@ func IsSecretSetting(key string) bool {
 	case key == "site_sessions", key == "webhook_url":
 		return true
 	case strings.HasSuffix(key, "_key"), strings.HasSuffix(key, "_secret"),
-		strings.HasSuffix(key, "_password"), strings.HasSuffix(key, "_token"),
+		strings.HasSuffix(key, "_password"), strings.HasSuffix(key, "_passphrase"), strings.HasSuffix(key, "_token"),
 		strings.HasSuffix(key, "_session"):
 		return true
 	}

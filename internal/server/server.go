@@ -244,6 +244,9 @@ func (s *Server) routes(r chi.Router) {
 	// Admin-only: users, configuration, settings, audit log.
 	r.Group(func(r chi.Router) {
 		r.Use(requireAdmin)
+		r.Get("/backups", s.handleGetBackups)
+		r.Put("/backups", s.handleSetBackups)
+		r.Post("/backups/run", s.handleRunBackup)
 		r.Get("/auth/users", s.handleListUsers)
 		r.Post("/auth/users", s.handleCreateUser)
 		r.Delete("/auth/users/{id}", s.handleDeleteUser)
