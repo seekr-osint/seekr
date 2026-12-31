@@ -177,6 +177,7 @@ func (s *Server) StartMonitors(ctx context.Context) {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
 		for {
+			s.monitorTick.Store(time.Now().Unix())
 			due, err := s.Store.DueMonitors(sys, time.Now())
 			if err != nil {
 				s.Log.Warn("listing due monitors failed", "err", err)

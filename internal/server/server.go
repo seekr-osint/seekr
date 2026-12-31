@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -41,6 +42,8 @@ type Server struct {
 	Version string
 	// challenges are sign-ins waiting for a second factor.
 	challenges loginChallenges
+	// monitorTick is the Unix time of the monitor scheduler's last tick.
+	monitorTick atomic.Int64
 	// Frontend is the built web interface (index.html at its root). May be nil.
 	Frontend fs.FS
 	// ServicesFile is the path of the user's custom services.json.
@@ -211,6 +214,8 @@ func (s *Server) Handler() http.Handler {
 	r.Use(s.hostCheck)
 	r.Use(securityHeaders)
 
+	r.Get("/healthz", s.handleHealthz)
+	r.Get("/metrics", s.handleMetrics)
 	r.Route("/api", func(r chi.Router) {
 		r.Use(middleware.NoCache)
 		r.Use(s.csrfCheck)
