@@ -370,6 +370,9 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		"item_kinds":     store.ItemKinds,
 		"relation_types": store.RelationTypes,
 	}
+	if cfg := s.oidcSettings(ctx); cfg.usable() {
+		info["sso"] = map[string]any{"name": cfg.Name}
+	}
 	if s.Config.Auth.Enabled {
 		n, _ := s.Store.CountUsers(ctx)
 		info["needs_setup"] = n == 0

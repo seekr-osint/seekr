@@ -225,6 +225,8 @@ export interface Info {
   relation_types: string[];
   admin?: boolean;
   unread_alerts?: number;
+  /** Set when single sign-on is configured and usable. */
+  sso?: { name: string };
 }
 
 export interface ScanResult {

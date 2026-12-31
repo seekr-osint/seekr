@@ -15,6 +15,7 @@ import { useServices } from "./person/AccountsTab";
 import { RegionSelect } from "../components/RegionSelect";
 import { TwoFactorCard } from "../components/twoFactor";
 import { CSVImport } from "../components/csvImport";
+import { SSOCard } from "../components/sso";
 import { ScheduledBackups } from "../components/backups";
 
 type SectionId = "general" | "integrations" | "access" | "data" | "services";
@@ -64,6 +65,7 @@ export default function Settings() {
           <>
             {i.auth_enabled && <Users info={i} />}
             {i.auth_enabled && <TwoFactorCard />}
+            {i.auth_enabled && admin && <SSOCard />}
             <Tokens info={i} />
             <MCPSetup />
             {admin && <AIAgent />}

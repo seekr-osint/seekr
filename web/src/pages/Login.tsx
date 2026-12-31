@@ -1,7 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage } from "../lib/api";
+import type { Info } from "../lib/types";
 import { Alert, Button, Field } from "../components/ui";
+
+const SSO_ERRORS: Record<string, string> = {
+  error: "Single sign-on failed. Try again, or ask an admin to check the settings.",
+  "no-account": "No account exists for this sign-in. Ask an admin to create one.",
+};
 
 export function Login({ setup }: { setup: boolean }) {
   const qc = useQueryClient();
@@ -14,6 +20,10 @@ export function Login({ setup }: { setup: boolean }) {
   const [challenge, setChallenge] = useState("");
   const [code, setCode] = useState("");
   const [useRecovery, setUseRecovery] = useState(false);
+  const info = useQuery({ queryKey: ["info"], queryFn: () => api.get<Info>("/info"), staleTime: 60_000 });
+  const sso = info.data?.sso;
+  const ssoKey = new URLSearchParams(window.location.search).get("sso") ?? "";
+  const ssoError = SSO_ERRORS[ssoKey] ?? "";
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -106,6 +116,17 @@ export function Login({ setup }: { setup: boolean }) {
           {setup && <p className="muted small" style={{ textAlign: "center" }}>Authentication is enabled and no user exists yet.</p>}
         </div>
         {error && <Alert tone="danger">{error}</Alert>}
+        {ssoError && <Alert tone="danger">{ssoError}</Alert>}
+        {sso && !setup && (
+          <>
+            <Button type="button" onClick={() => (window.location.href = "/api/auth/oidc/start")}>
+              Sign in with {sso.name}
+            </Button>
+            <div className="muted small" style={{ textAlign: "center" }}>
+              or with a username and password
+            </div>
+          </>
+        )}
         <Field label="Username">
           <input className="input" autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
         </Field>

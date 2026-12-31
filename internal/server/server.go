@@ -42,6 +42,8 @@ type Server struct {
 	Version string
 	// challenges are sign-ins waiting for a second factor.
 	challenges loginChallenges
+	// oidc holds single sign-on attempts waiting for the provider.
+	oidc oidcStates
 	// monitorTick is the Unix time of the monitor scheduler's last tick.
 	monitorTick atomic.Int64
 	// Frontend is the built web interface (index.html at its root). May be nil.
@@ -225,6 +227,8 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/auth/logout", s.handleLogout)
 		r.Post("/auth/setup", s.handleSetup)
 		r.Post("/auth/login/2fa", s.handleLoginTwoFactor)
+		r.Get("/auth/oidc/start", s.handleOIDCStart)
+		r.Get("/auth/oidc/callback", s.handleOIDCCallback)
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
@@ -244,6 +248,8 @@ func (s *Server) routes(r chi.Router) {
 	// Admin-only: users, configuration, settings, audit log.
 	r.Group(func(r chi.Router) {
 		r.Use(requireAdmin)
+		r.Get("/auth/oidc", s.handleGetOIDC)
+		r.Put("/auth/oidc", s.handleSetOIDC)
 		r.Get("/backups", s.handleGetBackups)
 		r.Put("/backups", s.handleSetBackups)
 		r.Post("/backups/run", s.handleRunBackup)
