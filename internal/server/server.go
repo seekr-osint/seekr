@@ -418,6 +418,8 @@ func (s *Server) routes(r chi.Router) {
 	r.Get("/export/stix", s.handleExportSTIX)
 	r.Post("/export/encrypted", s.handleExportEncrypted)
 	r.Post("/import", s.handleImport)
+	r.Post("/import/csv/preview", s.handleCSVPreview)
+	r.Post("/import/csv", s.handleCSVImport)
 
 	r.Get("/settings", s.handleGetSettings)
 	r.Get("/search/usage", s.handleSearchUsage)

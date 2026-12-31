@@ -14,6 +14,7 @@ import { useInfo } from "../App";
 import { useServices } from "./person/AccountsTab";
 import { RegionSelect } from "../components/RegionSelect";
 import { TwoFactorCard } from "../components/twoFactor";
+import { CSVImport } from "../components/csvImport";
 
 type SectionId = "general" | "integrations" | "access" | "data" | "services";
 
@@ -73,6 +74,7 @@ export default function Settings() {
         {tab === "data" && i && (
           <>
             {admin && <Data />}
+            {admin && <CSVImport />}
             <Exports info={i} />
           </>
         )}
