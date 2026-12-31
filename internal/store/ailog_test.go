@@ -47,7 +47,7 @@ func TestMigrationMovesAINotes(t *testing.T) {
 	s.CreatePerson(ctx, &ai)
 	s.CreatePerson(ctx, &human)
 	// Back to the schema before the AI log.
-	if _, err := s.DB().Exec(`DROP TABLE ai_log; DROP TABLE note_suggestions; DROP TABLE note_versions; PRAGMA user_version = 6`); err != nil {
+	if _, err := s.DB().Exec(`DROP TABLE ai_log; DROP TABLE note_suggestions; DROP TABLE note_versions; DROP TABLE IF EXISTS files; PRAGMA user_version = 6`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

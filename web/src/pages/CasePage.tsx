@@ -9,9 +9,10 @@ import { Alert, Avatar, Badge, Button, Card, Empty, Loading, Tabs, useConfirm, u
 import { KV } from "../components/results";
 import { CaptureDialog, EvidenceList } from "../components/evidence";
 import { CaseDialog } from "./Cases";
+import { FilesPanel } from "../components/files";
 import { useInfo } from "../App";
 
-type TabId = "overview" | "people" | "timeline" | "evidence";
+type TabId = "overview" | "people" | "timeline" | "evidence" | "files";
 
 export default function CasePage() {
   const { id = "" } = useParams();
@@ -136,9 +137,11 @@ export default function CasePage() {
           { id: "people", label: "People", count: d.people.length },
           { id: "timeline", label: "Timeline" },
           { id: "evidence", label: "Evidence", count: d.evidence.length },
+          { id: "files", label: "Files" },
         ]}
       />
       <div style={{ marginTop: 20 }}>
+        {tab === "files" && <FilesPanel owner="case" id={c.id} canEdit={d.can_edit} />}
         {tab === "overview" && (
           <div className="grid-2">
             <Card title="Scope">

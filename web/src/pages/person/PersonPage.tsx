@@ -17,8 +17,9 @@ import { AccountsTab } from "./AccountsTab";
 import { RelationsTab } from "./RelationsTab";
 import { MediaTab } from "./MediaTab";
 import { NotesTab } from "./NotesTab";
+import { FilesPanel } from "../../components/files";
 
-type TabId = "overview" | "identifiers" | "accounts" | "relations" | "media" | "evidence" | "notes";
+type TabId = "overview" | "identifiers" | "accounts" | "relations" | "media" | "files" | "evidence" | "notes";
 
 export function usePerson(id: string) {
   return useQuery({ queryKey: ["person", id], queryFn: () => api.get<PersonDetail>(`/people/${enc(id)}`) });
@@ -167,6 +168,7 @@ export default function PersonPage() {
           { id: "accounts", label: "Accounts", count: p.accounts.filter((a) => a.status !== "rejected").length },
           { id: "relations", label: "Relations", count: p.relations.length + p.memberships.length },
           { id: "media", label: "Media", count: p.media.length },
+          { id: "files", label: "Files" },
           { id: "evidence", label: "Evidence", count: openVisits || undefined },
           { id: "notes", label: "Notes", icon: p.notes ? <FileText size={14} /> : undefined },
         ]}
@@ -177,6 +179,7 @@ export default function PersonPage() {
         {tab === "accounts" && <AccountsTab person={p} />}
         {tab === "relations" && <RelationsTab person={p} />}
         {tab === "media" && <MediaTab person={p} />}
+        {tab === "files" && <FilesPanel owner="person" id={p.id} canEdit />}
         {tab === "evidence" && <PersonEvidence personId={id} />}
         {tab === "notes" && <NotesTab person={p} />}
       </div>

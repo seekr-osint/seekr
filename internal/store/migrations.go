@@ -368,6 +368,28 @@ CREATE INDEX note_versions_person ON note_versions(person_id);
 INSERT INTO note_versions (id, person_id, notes, created_at)
 	SELECT lower(hex(randomblob(10))), id, notes, updated_at FROM people WHERE notes <> '';
 `,
+	// v9: files (any type) attached to a person or a case, with the text
+	// extracted from them for the AI.
+	`
+CREATE TABLE files (
+	id          TEXT PRIMARY KEY,
+	person_id   TEXT REFERENCES people(id) ON DELETE CASCADE,
+	case_id     TEXT REFERENCES cases(id) ON DELETE CASCADE,
+	name        TEXT NOT NULL,
+	mime        TEXT NOT NULL DEFAULT '',
+	kind        TEXT NOT NULL DEFAULT '',
+	size        INTEGER NOT NULL DEFAULT 0,
+	sha256      TEXT NOT NULL DEFAULT '',
+	caption     TEXT NOT NULL DEFAULT '',
+	text        TEXT NOT NULL DEFAULT '',
+	data        BLOB NOT NULL,
+	uploaded_by TEXT NOT NULL DEFAULT '',
+	created_at  TEXT NOT NULL,
+	CHECK ((person_id IS NULL) <> (case_id IS NULL))
+);
+CREATE INDEX files_person ON files(person_id, created_at);
+CREATE INDEX files_case ON files(case_id, created_at);
+`,
 }
 
 // dataMigrations run after the SQL of the migration with the same version,

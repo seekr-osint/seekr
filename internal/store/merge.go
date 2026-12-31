@@ -157,6 +157,8 @@ func (s *Store) MergePeople(ctx context.Context, keepID, otherID string) error {
 		`UPDATE memberships SET person_id = ?1 WHERE person_id = ?2`,
 		`DELETE FROM media WHERE person_id = ?2 AND sha256 IN (SELECT sha256 FROM media WHERE person_id = ?1)`,
 		`UPDATE media SET person_id = ?1 WHERE person_id = ?2`,
+		`DELETE FROM files WHERE person_id = ?2 AND sha256 IN (SELECT sha256 FROM files WHERE person_id = ?1)`,
+		`UPDATE files SET person_id = ?1 WHERE person_id = ?2`,
 		`INSERT OR IGNORE INTO case_people (case_id, person_id, added_at) SELECT case_id, ?1, added_at FROM case_people WHERE person_id = ?2`,
 		`UPDATE monitors SET person_id = ?1 WHERE person_id = ?2`,
 		`UPDATE alerts SET person_id = ?1 WHERE person_id = ?2`,

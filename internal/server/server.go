@@ -264,6 +264,7 @@ func (s *Server) routes(r chi.Router) {
 	r.Post("/people", s.handleCreatePerson)
 	r.Route("/people/{id}", func(r chi.Router) {
 		r.Use(s.personAccess)
+		r.Route("/files", func(r chi.Router) { s.fileRoutes(r, "person") })
 		r.Get("/", s.handleGetPerson)
 		r.Put("/", s.handleUpdatePerson)
 		r.Delete("/", s.handleDeletePerson)
@@ -354,6 +355,7 @@ func (s *Server) routes(r chi.Router) {
 	r.Post("/cases", s.handleCreateCase)
 	r.Route("/cases/{id}", func(r chi.Router) {
 		r.Use(s.caseAccess)
+		r.Route("/files", func(r chi.Router) { s.fileRoutes(r, "case") })
 		r.Get("/", s.handleGetCase)
 		r.Put("/", s.handleUpdateCase)
 		r.Delete("/", s.handleDeleteCase)

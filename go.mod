@@ -7,13 +7,14 @@ require (
 	github.com/chromedp/cdproto v0.161.4
 	github.com/chromedp/chromedp v0.24.8
 	github.com/go-chi/chi/v5 v5.5.0
+	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
 	github.com/likexian/whois v1.15.6
 	github.com/nyaruka/phonenumbers v1.6.5
 	github.com/pelletier/go-toml/v2 v2.2.4
 	golang.org/x/crypto v0.41.0
 	golang.org/x/net v0.43.0
 	golang.org/x/term v0.34.0
-	golang.org/x/text v0.28.0
+	golang.org/x/text v0.34.0
 	modernc.org/sqlite v1.38.2
 )
 

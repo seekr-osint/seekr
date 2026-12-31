@@ -170,6 +170,19 @@ func (s *Server) handleMarkdown(w http.ResponseWriter, r *http.Request) {
 		}
 		io.WriteString(w, b.String())
 	}
+	// Uploaded files, with their IDs for list_files and read_file.
+	if files, err := s.Store.ListFiles(r.Context(), d.ID, ""); err == nil && len(files) > 0 {
+		var b strings.Builder
+		b.WriteString("\n## Files\n\n")
+		for _, f := range files {
+			fmt.Fprintf(&b, "- %s (%s, %d bytes", mdLine(f.Name), f.Kind, f.Size)
+			if f.Caption != "" {
+				fmt.Fprintf(&b, ", %s", mdLine(f.Caption))
+			}
+			fmt.Fprintf(&b, ", file_id `%s`)\n", f.ID)
+		}
+		io.WriteString(w, b.String())
+	}
 }
 
 // mdLine keeps text on one line of a Markdown list.
