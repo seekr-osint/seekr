@@ -56,6 +56,19 @@ func (s *Server) handleCreatePerson(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, p)
 }
 
+// handlePersonTimeline returns the dated history of a person, newest first.
+func (s *Server) handlePersonTimeline(w http.ResponseWriter, r *http.Request) {
+	ev, err := s.Store.PersonTimeline(r.Context(), urlParam(r, "id"))
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	if ev == nil {
+		ev = []store.TimelineEvent{}
+	}
+	writeJSON(w, http.StatusOK, ev)
+}
+
 func (s *Server) handleGetPerson(w http.ResponseWriter, r *http.Request) {
 	d, err := s.Store.GetPersonDetail(r.Context(), urlParam(r, "id"))
 	if err != nil {

@@ -286,6 +286,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Use(s.personAccess)
 		r.Route("/files", func(r chi.Router) { s.fileRoutes(r, "person") })
 		r.Get("/", s.handleGetPerson)
+		r.Get("/timeline", s.handlePersonTimeline)
 		r.Put("/", s.handleUpdatePerson)
 		r.Delete("/", s.handleDeletePerson)
 		r.Get("/markdown", s.handleMarkdown)
