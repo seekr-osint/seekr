@@ -48,7 +48,7 @@ func TestMigrationMovesAINotes(t *testing.T) {
 	s.CreatePerson(ctx, &human)
 	// Back to the schema before the AI log (also drop columns added later, so
 	// the migrations that re-run below start from a faithful v6 state).
-	if _, err := s.DB().Exec(`DROP TABLE ai_log; DROP TABLE note_suggestions; DROP TABLE note_versions; ALTER TABLE media DROP COLUMN faces; PRAGMA user_version = 6`); err != nil {
+	if _, err := s.DB().Exec(`DROP TABLE ai_log; DROP TABLE note_suggestions; DROP TABLE note_versions; ALTER TABLE media DROP COLUMN faces; ALTER TABLE media DROP COLUMN review; PRAGMA user_version = 6`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

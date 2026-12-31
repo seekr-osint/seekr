@@ -3,9 +3,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { useExternalTools } from "../tools/ExternalTool";
 import type { ExternalRun } from "../../lib/types";
-import { Image, Link as LinkIcon, ScanEye, Star, Terminal, Trash, Upload } from "lucide-react";
+import { Check, Image, Link as LinkIcon, ScanEye, Star, Terminal, Trash, Upload } from "lucide-react";
 import { api, enc, errorMessage, mediaUrl } from "../../lib/api";
-import type { MediaInfo, PersonDetail, SavedImage, SimilarImage } from "../../lib/types";
+import type { FaceVerify, MediaInfo, PersonDetail, SavedImage, SimilarImage } from "../../lib/types";
 import { KV } from "../../components/results";
 import { MiniMap } from "../../components/MiniMap";
 import { bytes, formatDateTime } from "../../lib/format";
@@ -90,6 +90,9 @@ export function MediaTab({ person }: { person: PersonDetail }) {
                 {(m.meta?.seen_at?.length ?? 0) > 1 && (
                   <Badge title={`Found in ${m.meta.seen_at!.length} places`}>{m.meta.seen_at!.length}×</Badge>
                 )}
+                {m.review === "pending" && (
+                  <Badge title={m.meta?.face_match ? faceVerifyText(m.meta.face_match) : "Discovered picture awaiting review"}>Suggested</Badge>
+                )}
                 {person.avatar_id === m.id && (
                   <Badge tone="accent" title="Profile picture">
                     <Star size={11} />
@@ -104,6 +107,12 @@ export function MediaTab({ person }: { person: PersonDetail }) {
       {viewing && <MediaDialog person={person} media={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
+}
+
+/** Plain-language summary of how a discovered picture matched confirmed photos. */
+function faceVerifyText(v: FaceVerify): string {
+  if (v.method === "recognition") return `Face recognition: ${Math.round((v.similarity ?? 0) * 100)}% similar to a confirmed photo of this person.`;
+  return v.distance === 0 ? "Same face framing as a confirmed photo of this person." : `Face framing distance ${v.distance} of 64 from a confirmed photo.`;
 }
 
 function UrlDialog({ personId, onClose }: { personId: string; onClose: () => void }) {
@@ -153,6 +162,14 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
   const confirm = useConfirm();
   const onErr = (e: unknown) => toast(errorMessage(e), true);
   const saveCaption = useMutation({ mutationFn: () => api.put(`/media/${enc(media.id)}`, { caption }), onSuccess: refresh, onError: onErr });
+  const confirmRef = useMutation({
+    mutationFn: () => api.post(`/media/${enc(media.id)}/confirm`),
+    onSuccess: () => {
+      refresh();
+      onClose();
+    },
+    onError: onErr,
+  });
   const del = useMutation({
     mutationFn: () => api.del(`/media/${enc(media.id)}`),
     onSuccess: () => {
@@ -177,6 +194,15 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
         <a href={mediaUrl(media.id)} target="_blank" rel="noreferrer">
           <img className="lightbox" src={mediaUrl(media.id)} alt={media.caption} />
         </a>
+        {media.review === "pending" && (
+          <div className="card stack-sm" style={{ padding: "8px 12px" }}>
+            <strong className="small">Suggested picture — not yet a confirmed reference</strong>
+            <p className="small muted" style={{ margin: 0 }}>
+              Found by automated discovery. {media.meta?.face_match ? faceVerifyText(media.meta.face_match) : "No face match to this person's confirmed photos was found."} Confirm it
+              to trust it as a face reference, or delete it.
+            </p>
+          </div>
+        )}
         <div className="row">
           <input className="input" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Caption" />
           <Button disabled={caption === media.caption} loading={saveCaption.isPending} onClick={() => saveCaption.mutate()}>
@@ -194,6 +220,11 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
         <Sightings media={media} />
         <MediaAnalysis media={media} personId={person.id} />
         <div className="row">
+          {media.review === "pending" && (
+            <Button icon={<Check />} variant="primary" loading={confirmRef.isPending} onClick={() => confirmRef.mutate()} title="Trust this picture as a face reference">
+              Confirm
+            </Button>
+          )}
           <Button icon={<Star />} disabled={isAvatar} loading={savePerson.isPending} onClick={() => savePerson.mutate({ ...core, avatar_id: media.id })}>
             {isAvatar ? "Profile picture" : "Use as profile picture"}
           </Button>

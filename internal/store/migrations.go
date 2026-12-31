@@ -372,6 +372,10 @@ INSERT INTO note_versions (id, person_id, notes, created_at)
 	// people already in a case. NULL means the image has not been scanned for
 	// faces yet; '[]' means it was scanned and none were found.
 	`ALTER TABLE media ADD COLUMN faces TEXT;`,
+	// v10: review status of an image. 'confirmed' images are trusted as face
+	// references; 'pending' images (added by automated discovery) wait for a
+	// person to confirm them before they are used as references.
+	`ALTER TABLE media ADD COLUMN review TEXT NOT NULL DEFAULT 'confirmed';`,
 }
 
 // dataMigrations run after the SQL of the migration with the same version,

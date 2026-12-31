@@ -870,6 +870,16 @@ func (s *Server) handleUpdateMedia(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleConfirmMedia marks a pending (discovered) image as confirmed, so it
+// becomes a trusted face reference for the person.
+func (s *Server) handleConfirmMedia(w http.ResponseWriter, r *http.Request) {
+	if err := s.Store.SetMediaReview(r.Context(), urlParam(r, "id"), "confirmed"); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleDeleteMedia(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.DeleteMedia(r.Context(), urlParam(r, "id")); err != nil {
 		s.writeStoreError(w, err)

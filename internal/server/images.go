@@ -41,6 +41,11 @@ type savedImage struct {
 	Replaced bool `json:"replaced,omitempty"`
 	// Distance is the perceptual-hash distance to the existing picture.
 	Distance int `json:"distance,omitempty"`
+	// FaceMatch, for a discovered (pending) image, is how strongly its face
+	// matches the person's confirmed reference photos. nil when there is no
+	// recognizer, no face, or no close match. (The saved image's review status
+	// is the embedded MediaInfo.Review.)
+	FaceMatch *FaceVerify `json:"face_match,omitempty"`
 }
 
 // saveImage stores an image for a person unless the person already has the
@@ -92,14 +97,38 @@ func (s *Server) saveImage(ctx context.Context, personID string, data []byte, mi
 		res.MediaInfo = m
 		return res, err
 	}
-	m := store.MediaInfo{PersonID: personID, Mime: mime, Caption: caption, Source: firstNonEmpty(seen.PageURL, seen.ImageURL, source)}
+	// Pictures found by automated discovery (AI clients, imports, scans) enter
+	// as pending suggestions, so only pictures a person confirms become trusted
+	// face references. Uploads made through the web interface are confirmed.
+	review := "confirmed"
+	if actorFrom(ctx).Via != "web" {
+		review = "pending"
+	}
+	m := store.MediaInfo{PersonID: personID, Mime: mime, Caption: caption, Source: firstNonEmpty(seen.PageURL, seen.ImageURL, source), Review: review}
 	if err := s.Store.CreateMedia(ctx, &m, data); err != nil {
 		return savedImage{}, err
 	}
 	s.analyzeMedia(ctx, m.ID, data)
 	s.addSighting(ctx, m.ID, seen)
+	var res savedImage
+	// For a discovered picture, check whether its face matches the person's
+	// confirmed photos, and keep the result so the reviewer sees it.
+	if review == "pending" {
+		if v := s.verifyAgainstConfirmed(ctx, personID, s.detectFaces(ctx, data), m.ID); v != nil {
+			res.FaceMatch = v
+			if cur, _, err := s.Store.GetMedia(ctx, m.ID); err == nil {
+				meta := cur.Meta
+				if meta == nil {
+					meta = store.JSONMap{}
+				}
+				meta["face_match"] = v
+				s.Store.SetMediaMeta(ctx, m.ID, meta)
+			}
+		}
+	}
 	m, _, err = s.Store.GetMedia(ctx, m.ID)
-	return savedImage{MediaInfo: m}, err
+	res.MediaInfo = m
+	return res, err
 }
 
 func metaPixels(m store.JSONMap) float64 {

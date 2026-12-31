@@ -10,7 +10,7 @@ import (
 
 // ListMedia returns metadata of a person's images, newest first.
 func (s *Store) ListMedia(ctx context.Context, personID string) ([]MediaInfo, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, mime, length(data), sha256, caption, source, created_at, meta, phash
+	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, mime, length(data), sha256, caption, source, created_at, meta, phash, review
 		FROM media WHERE person_id=? ORDER BY created_at DESC, rowid DESC`, personID)
 	if err != nil {
 		return nil, err
@@ -19,7 +19,7 @@ func (s *Store) ListMedia(ctx context.Context, personID string) ([]MediaInfo, er
 	out := []MediaInfo{}
 	for rows.Next() {
 		var m MediaInfo
-		if err := rows.Scan(&m.ID, &m.PersonID, &m.Mime, &m.Size, &m.SHA256, &m.Caption, &m.Source, &m.CreatedAt, &m.Meta, &m.PHash); err != nil {
+		if err := rows.Scan(&m.ID, &m.PersonID, &m.Mime, &m.Size, &m.SHA256, &m.Caption, &m.Source, &m.CreatedAt, &m.Meta, &m.PHash, &m.Review); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -53,8 +53,11 @@ func (s *Store) createMedia(ctx context.Context, x interface {
 		m.ID = NewID()
 	}
 	m.CreatedAt = now()
-	_, err = x.ExecContext(ctx, `INSERT INTO media (id, person_id, mime, data, sha256, caption, source, created_at, meta, phash)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`, m.ID, m.PersonID, m.Mime, data, m.SHA256, m.Caption, m.Source, m.CreatedAt, m.Meta, m.PHash)
+	if m.Review == "" {
+		m.Review = "confirmed"
+	}
+	_, err = x.ExecContext(ctx, `INSERT INTO media (id, person_id, mime, data, sha256, caption, source, created_at, meta, phash, review)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)`, m.ID, m.PersonID, m.Mime, data, m.SHA256, m.Caption, m.Source, m.CreatedAt, m.Meta, m.PHash, m.Review)
 	return err
 }
 
@@ -62,8 +65,8 @@ func (s *Store) createMedia(ctx context.Context, x interface {
 func (s *Store) GetMedia(ctx context.Context, id string) (MediaInfo, []byte, error) {
 	var m MediaInfo
 	var data []byte
-	err := s.db.QueryRowContext(ctx, `SELECT id, person_id, mime, data, sha256, caption, source, created_at, meta, phash FROM media WHERE id=?`, id).
-		Scan(&m.ID, &m.PersonID, &m.Mime, &data, &m.SHA256, &m.Caption, &m.Source, &m.CreatedAt, &m.Meta, &m.PHash)
+	err := s.db.QueryRowContext(ctx, `SELECT id, person_id, mime, data, sha256, caption, source, created_at, meta, phash, review FROM media WHERE id=?`, id).
+		Scan(&m.ID, &m.PersonID, &m.Mime, &data, &m.SHA256, &m.Caption, &m.Source, &m.CreatedAt, &m.Meta, &m.PHash, &m.Review)
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, nil, ErrNotFound
 	}
@@ -128,13 +131,14 @@ type MediaFaceRow struct {
 	PersonID string
 	Faces    string // raw JSON array of descriptors; meaningful only if Scanned
 	Scanned  bool   // false when the image has not been scanned for faces yet
+	Review   string // 'confirmed' or 'pending'
 }
 
 // AllMediaFaces returns every image's stored face descriptors. Rows that have
 // not been scanned yet come back with Scanned false so the caller can decide
 // whether to compute them.
 func (s *Store) AllMediaFaces(ctx context.Context) ([]MediaFaceRow, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, faces FROM media`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, faces, review FROM media`)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +147,7 @@ func (s *Store) AllMediaFaces(ctx context.Context) ([]MediaFaceRow, error) {
 	for rows.Next() {
 		var r MediaFaceRow
 		var faces sql.NullString
-		if err := rows.Scan(&r.ID, &r.PersonID, &faces); err != nil {
+		if err := rows.Scan(&r.ID, &r.PersonID, &faces, &r.Review); err != nil {
 			return nil, err
 		}
 		r.Scanned, r.Faces = faces.Valid, faces.String
@@ -154,7 +158,7 @@ func (s *Store) AllMediaFaces(ctx context.Context) ([]MediaFaceRow, error) {
 
 // GeotaggedMedia returns images whose analysis found a GPS position.
 func (s *Store) GeotaggedMedia(ctx context.Context) ([]MediaInfo, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, mime, length(data), sha256, caption, source, created_at, meta, phash
+	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, mime, length(data), sha256, caption, source, created_at, meta, phash, review
 		FROM media WHERE meta LIKE '%"gps"%' ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
@@ -163,7 +167,31 @@ func (s *Store) GeotaggedMedia(ctx context.Context) ([]MediaInfo, error) {
 	out := []MediaInfo{}
 	for rows.Next() {
 		var m MediaInfo
-		if err := rows.Scan(&m.ID, &m.PersonID, &m.Mime, &m.Size, &m.SHA256, &m.Caption, &m.Source, &m.CreatedAt, &m.Meta, &m.PHash); err != nil {
+		if err := rows.Scan(&m.ID, &m.PersonID, &m.Mime, &m.Size, &m.SHA256, &m.Caption, &m.Source, &m.CreatedAt, &m.Meta, &m.PHash, &m.Review); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// SetMediaReview sets an image's review status ('confirmed' or 'pending').
+func (s *Store) SetMediaReview(ctx context.Context, id, status string) error {
+	return affected(s.db.ExecContext(ctx, `UPDATE media SET review=? WHERE id=?`, status, id))
+}
+
+// PendingMedia returns a person's images awaiting review, newest first.
+func (s *Store) PendingMedia(ctx context.Context, personID string) ([]MediaInfo, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, mime, length(data), sha256, caption, source, created_at, meta, phash, review
+		FROM media WHERE person_id=? AND review='pending' ORDER BY created_at DESC, rowid DESC`, personID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MediaInfo{}
+	for rows.Next() {
+		var m MediaInfo
+		if err := rows.Scan(&m.ID, &m.PersonID, &m.Mime, &m.Size, &m.SHA256, &m.Caption, &m.Source, &m.CreatedAt, &m.Meta, &m.PHash, &m.Review); err != nil {
 			return nil, err
 		}
 		out = append(out, m)

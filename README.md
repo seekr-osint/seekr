@@ -56,10 +56,13 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
   to find the same picture on other people, and reverse image search (links to the search
   engines, or copies on other pages through Google Cloud Vision with your own key). It finds
   copies of the same picture, also cropped or edited ones. A separate **face match** detects
-  faces in a picture and compares them only against the people already in your case, to flag
-  when a new picture may show someone you already have. It runs fully offline (no model files,
-  no external service), is a heuristic to verify rather than proof, and deliberately never
-  searches the open web for a face or identifies a stranger.
+  faces in a picture and compares them only against the **confirmed** photos of people already
+  in your case, to flag when a picture may show someone you already have — even with glasses
+  on or off, or across ages, when the opt-in recognizer is built in (see
+  [Face recognition](#face-recognition)). It runs locally with no external service, pictures
+  found by automated discovery wait for review before they are trusted as references, every
+  match is a lead to verify rather than proof, and it deliberately never searches the open web
+  for a face or identifies a stranger.
 - **Video analysis**: transcript, speakers, readable text and location clues of an Instagram
   reel, a TikTok, a YouTube video or an uploaded file ([below](#video-analysis)).
 
@@ -192,6 +195,35 @@ cd web && npm install && npm run dev
 ```
 
 Vite serves the frontend on http://localhost:5173 and forwards `/api` to the Go server.
+
+### Face recognition
+
+The default build matches faces with a lightweight perceptual heuristic: it only catches the
+same face framed in a similar way. For matching that is robust to glasses, aging and pose,
+seekr can use a neural face-embedding model — but that needs the [ONNX Runtime](https://onnxruntime.ai/)
+and cgo, which a single static binary cannot carry. It is therefore **opt-in**:
+
+```bash
+# Build seekr with the embedding recognizer (needs a C compiler and cgo).
+CGO_ENABLED=1 go build -tags recognize -o bin/seekr ./cmd/seekr
+```
+
+At runtime:
+
+- Install the ONNX Runtime shared library for your platform (prebuilt for Linux x86-64 and
+  aarch64, macOS and Windows — a typical x86-64 or ARM64 NAS is covered; 32-bit/older ARM is
+  not). Point seekr at it with the `SEEKR_ORT_LIB` env var or the *ONNX Runtime library*
+  setting if it is not on the default library path.
+- Turn on **Face recognition** in Settings. The embedding model (InsightFace MobileFace,
+  ~13 MB, released for **non-commercial research** only) is downloaded once on first use into
+  the config directory, which is why it is not shipped in the repository; set a different
+  *Model URL* to use your own licensed model.
+
+Even with the recognizer, seekr compares a picture only against the confirmed photos of people
+already in a case. Pictures found by automated discovery (AI clients, imports, scans) are saved
+as **suggestions** and are not used as references until a person confirms them, so the
+comparison set stays reliable. It never searches the open web for a face and cannot identify a
+stranger; treat every match as a lead to verify.
 
 ## Command line
 

@@ -180,16 +180,22 @@ export default function ImageTool() {
   );
 }
 
+function matchLabel(m: FaceMatchResult["matches"][number]) {
+  if (m.method === "recognition") return `${Math.round((m.similarity ?? 0) * 100)}% face similarity`;
+  return m.distance === 0 ? "identical framing" : `framing distance ${m.distance} of 64`;
+}
+
 function FaceMatches({ r }: { r: FaceMatchResult }) {
   if (r.query_faces === 0) return <p className="small muted">No face detected in this picture.</p>;
   return (
     <div className="stack-sm">
       <p className="small faint">
-        {r.query_faces} face{r.query_faces > 1 ? "s" : ""} detected.
+        {r.query_faces} face{r.query_faces > 1 ? "s" : ""} detected.{" "}
+        {r.recognition ? "Compared by face recognition (robust to glasses, age and pose)." : "Compared by face framing only — enable face recognition in Settings for appearance-robust matching."}
         {r.pending > 0 && ` ${r.pending} stored picture${r.pending > 1 ? "s" : ""} not scanned yet — run again to finish.`}
       </p>
       {r.matches.length === 0 ? (
-        <p className="small muted">No matching face among people already in seekr.</p>
+        <p className="small muted">No matching face among the confirmed photos of people in seekr.</p>
       ) : (
         <>
           {r.matches.map((m) => (
@@ -198,11 +204,14 @@ function FaceMatches({ r }: { r: FaceMatchResult }) {
               <span>
                 {m.person_name}
                 <br />
-                <span className="small faint">{m.distance === 0 ? "very close" : `distance ${m.distance} of 64`}</span>
+                <span className="small faint">
+                  {matchLabel(m)}
+                  {m.method === "heuristic" && " · framing only"}
+                </span>
               </span>
             </Link>
           ))}
-          <p className="small faint">A possible same person, not a confirmed identity — a lead to verify, since this compares how a face is framed, not biometrics.</p>
+          <p className="small faint">A possible same person, not a confirmed identity — a lead to verify. Compared only against confirmed photos of people already in your case; never the open web.</p>
         </>
       )}
     </div>

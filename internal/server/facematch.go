@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
 
+	"github.com/seekr-osint/seekr/internal/scan/facerec"
 	"github.com/seekr-osint/seekr/internal/scan/facex"
 	"github.com/seekr-osint/seekr/internal/scan/imagex"
 	"github.com/seekr-osint/seekr/internal/store"
@@ -24,14 +26,20 @@ const faceMatchThreshold = 12
 const faceBackfillBudget = 400
 
 // FaceMatch is a stored image whose face resembles a face in the query image.
-// A match means the two pictures plausibly show the same person framed
-// similarly; it is a lead to verify, not proof of identity.
+// A match means the two pictures plausibly show the same person; it is a lead
+// to verify, not proof of identity.
 type FaceMatch struct {
 	MediaID    string `json:"media_id"`
 	PersonID   string `json:"person_id"`
 	PersonName string `json:"person_name"`
-	Distance   int    `json:"distance"`   // best descriptor distance, 0..64
-	QueryFace  int    `json:"query_face"` // index of the query face that matched
+	// Method is "recognition" (embedding cosine, robust to appearance changes)
+	// or "heuristic" (perceptual hash of the face framing).
+	Method string `json:"method"`
+	// Similarity is the embedding cosine (0..1), set for recognition matches.
+	Similarity float64 `json:"similarity,omitempty"`
+	// Distance is the perceptual-hash distance (0..64), set for heuristic matches.
+	Distance  int `json:"distance,omitempty"`
+	QueryFace int `json:"query_face"` // index of the query face that matched
 }
 
 // faceMatchResult is the response of the in-case face match.
@@ -39,6 +47,9 @@ type faceMatchResult struct {
 	QueryFaces int         `json:"query_faces"` // faces detected in the query image
 	Matches    []FaceMatch `json:"matches"`
 	Pending    int         `json:"pending"` // images not yet scanned for faces
+	// Recognition is true when embedding-based matching was used (robust to
+	// glasses/aging); false means only the perceptual-hash heuristic ran.
+	Recognition bool `json:"recognition"`
 }
 
 // handleToolFaceMatch detects faces in an image (URL, stored media_id or an
@@ -54,7 +65,7 @@ func (s *Server) handleToolFaceMatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "only PNG, JPEG, GIF and WebP images are supported")
 		return
 	}
-	queryFaces := facex.DetectBytes(data)
+	queryFaces := s.detectFaces(r.Context(), data)
 	writeJSON(w, http.StatusOK, s.faceMatches(r, queryFaces, exclude))
 }
 
@@ -118,10 +129,23 @@ func (s *Server) faceMatches(r *http.Request, queryFaces []facex.Face, exclude s
 	if err != nil {
 		return out
 	}
+	// Decode the query embeddings once; recognition is used whenever both
+	// sides of a comparison carry one, falling back to the perceptual hash.
+	cosThreshold := s.faceCosThreshold(ctx)
+	qEmb := make([][]float32, len(queryFaces))
+	for i, qf := range queryFaces {
+		qEmb[i] = facerec.DecodeEmbedding(qf.Embed)
+		if qEmb[i] != nil {
+			out.Recognition = true
+		}
+	}
+
 	names := map[string]string{}
 	budget := faceBackfillBudget
 	for _, row := range rows {
-		if row.ID == exclude || !s.canSeePerson(r, row.PersonID) {
+		// Only confirmed images are trusted as references; pending (discovered,
+		// unreviewed) images are compared against them, not used as references.
+		if row.ID == exclude || row.Review != "confirmed" || !s.canSeePerson(r, row.PersonID) {
 			continue
 		}
 		faces, haveFaces := s.storedFaces(ctx, row, &budget)
@@ -129,32 +153,52 @@ func (s *Server) faceMatches(r *http.Request, queryFaces []facex.Face, exclude s
 			out.Pending++
 			continue
 		}
-		best := -1
-		bestQF := 0
+		bestCos, cosQF := -1.0, 0
+		bestDist, distQF := -1, 0
 		for _, f := range faces {
+			sEmb := facerec.DecodeEmbedding(f.Embed)
 			for qi, qf := range queryFaces {
-				d := imagex.Distance(qf.Hash, f.Hash)
-				if d < 0 || d > faceMatchThreshold {
+				if sEmb != nil && qEmb[qi] != nil {
+					c := float64(facerec.Cosine(qEmb[qi], sEmb))
+					if c >= cosThreshold && c > bestCos {
+						bestCos, cosQF = c, qi
+					}
 					continue
 				}
-				if best < 0 || d < best {
-					best, bestQF = d, qi
+				d := imagex.Distance(qf.Hash, f.Hash)
+				if d >= 0 && d <= faceMatchThreshold && (bestDist < 0 || d < bestDist) {
+					bestDist, distQF = d, qi
 				}
 			}
 		}
-		if best < 0 {
+		m := FaceMatch{MediaID: row.ID, PersonID: row.PersonID}
+		switch {
+		case bestCos >= 0:
+			m.Method, m.Similarity, m.QueryFace = "recognition", math.Round(bestCos*1e4)/1e4, cosQF
+		case bestDist >= 0:
+			m.Method, m.Distance, m.QueryFace = "heuristic", bestDist, distQF
+		default:
 			continue
 		}
 		if _, seen := names[row.PersonID]; !seen {
 			p, _ := s.Store.GetPerson(ctx, row.PersonID)
 			names[row.PersonID] = p.Name
 		}
-		out.Matches = append(out.Matches, FaceMatch{
-			MediaID: row.ID, PersonID: row.PersonID, PersonName: names[row.PersonID],
-			Distance: best, QueryFace: bestQF,
-		})
+		m.PersonName = names[row.PersonID]
+		out.Matches = append(out.Matches, m)
 	}
-	sort.Slice(out.Matches, func(i, j int) bool { return out.Matches[i].Distance < out.Matches[j].Distance })
+	// Recognition matches first (most confident), then heuristic matches.
+	sort.Slice(out.Matches, func(i, j int) bool {
+		a, b := out.Matches[i], out.Matches[j]
+		ar, br := a.Method == "recognition", b.Method == "recognition"
+		if ar != br {
+			return ar
+		}
+		if ar {
+			return a.Similarity > b.Similarity
+		}
+		return a.Distance < b.Distance
+	})
 	return out
 }
 
@@ -176,7 +220,7 @@ func (s *Server) storedFaces(ctx context.Context, row store.MediaFaceRow, budget
 	if err != nil {
 		return nil, false
 	}
-	js := faceDescriptors(data)
+	js := s.faceDescriptors(ctx, data)
 	s.Store.SetMediaFaces(ctx, row.ID, js)
 	_ = json.Unmarshal([]byte(js), &faces)
 	return faces, true

@@ -243,6 +243,9 @@ type MediaInfo struct {
 	Meta JSONMap `json:"meta"`
 	// PHash is a perceptual hash used to find similar images.
 	PHash string `json:"phash"`
+	// Review is 'confirmed' (trusted as a face reference) or 'pending' (added
+	// by automated discovery, awaiting a person's confirmation).
+	Review string `json:"review"`
 }
 
 // User is a login account for the web interface (#616).

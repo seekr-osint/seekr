@@ -47,6 +47,16 @@ type Face struct {
 	Hash string `json:"hash"`
 	Box  [4]int `json:"box"`
 	Q    int    `json:"q"`
+	// Embed is an optional recognition embedding of this face, filled in by the
+	// server's face recognizer (package facerec) when it is available. facex
+	// itself never sets it. It lets the same person be matched across different
+	// pictures, where the perceptual Hash only matches near-identical framings.
+	Embed string `json:"embed,omitempty"`
+}
+
+// Rect returns the face box as an image.Rectangle.
+func (f Face) Rect() image.Rectangle {
+	return image.Rect(f.Box[0], f.Box[1], f.Box[0]+f.Box[2], f.Box[1]+f.Box[3])
 }
 
 var (
