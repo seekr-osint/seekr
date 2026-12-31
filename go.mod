@@ -1,6 +1,6 @@
 module github.com/seekr-osint/seekr
 
-go 1.25
+go 1.25.0
 
 require (
 	github.com/PuerkitoBio/goquery v1.10.3
@@ -16,7 +16,7 @@ require (
 	golang.org/x/crypto v0.41.0
 	golang.org/x/net v0.43.0
 	golang.org/x/term v0.34.0
-	golang.org/x/text v0.34.0
+	golang.org/x/text v0.39.0
 	modernc.org/sqlite v1.38.2
 )
 
