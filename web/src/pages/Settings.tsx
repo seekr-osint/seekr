@@ -3,16 +3,17 @@ import { useSearchParams } from "react-router-dom";
 import { SiteLogins } from "../components/siteLogins";
 import { ExtensionSetup } from "../components/extensionSetup";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, Trash, Upload } from "lucide-react";
+import { Check, Download, KeyRound, ShieldOff, Trash, Upload } from "lucide-react";
 import { api, enc, errorMessage } from "../lib/api";
 import type { Info, Settings as SettingsT, User } from "../lib/types";
 import { ACCENTS, ACCENT_SWATCH, getAccent, getThemeMode, setAccent, setThemeMode, type Accent, type ThemeMode } from "../lib/theme";
 import { formatDate } from "../lib/format";
-import { Alert, Badge, Button, Card, ExtLink, Field, Loading, Segmented, Tabs, useConfirm, useToast } from "../components/ui";
+import { Alert, Badge, Button, Card, Dialog, ExtLink, Field, Loading, Segmented, Tabs, useConfirm, useToast } from "../components/ui";
 import { AIAgent, AuditLog, Automation, Exports, HealthTable, Integrations, MCPSetup, Notifications, SiteLists, Tokens } from "./SettingsExtra";
 import { useInfo } from "../App";
 import { useServices } from "./person/AccountsTab";
 import { RegionSelect } from "../components/RegionSelect";
+import { TwoFactorCard } from "../components/twoFactor";
 
 type SectionId = "general" | "integrations" | "access" | "data" | "services";
 
@@ -60,6 +61,7 @@ export default function Settings() {
         {tab === "access" && i && (
           <>
             {i.auth_enabled && <Users info={i} />}
+            {i.auth_enabled && <TwoFactorCard />}
             <Tokens info={i} />
             <MCPSetup />
             {admin && <AIAgent />}
@@ -258,6 +260,25 @@ function Users({ info }: { info: Info }) {
     onError: onErr,
   });
   const del = useMutation({ mutationFn: (id: string) => api.del(`/auth/users/${enc(id)}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }), onError: onErr });
+  const [pwFor, setPwFor] = useState<User | null>(null);
+  const [newPw, setNewPw] = useState("");
+  const setPassword = useMutation({
+    mutationFn: (v: { id: string; password: string }) => api.put(`/auth/users/${enc(v.id)}/password`, { password: v.password }),
+    onSuccess: () => {
+      setPwFor(null);
+      setNewPw("");
+      toast("Password set. Their sessions have ended.");
+    },
+    onError: onErr,
+  });
+  const reset2fa = useMutation({
+    mutationFn: (id: string) => api.del(`/auth/users/${enc(id)}/2fa`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["users"] });
+      toast("Two-factor login is off for that user");
+    },
+    onError: onErr,
+  });
   const role = useMutation({
     mutationFn: (v: { id: string; role: string }) => api.put(`/auth/users/${enc(v.id)}/role`, { role: v.role }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
@@ -279,7 +300,7 @@ function Users({ info }: { info: Info }) {
           {users.data?.map((u) => (
             <div key={u.id} className="list-item">
               <strong className="grow">
-                {u.username} {u.id === info.user?.id && <Badge>you</Badge>}
+                {u.username} {u.id === info.user?.id && <Badge>you</Badge>} {u.two_factor && <Badge tone="success">2FA</Badge>}
               </strong>
               <span className="muted small">since {formatDate(u.created_at)}</span>
               {isAdmin ? (
@@ -292,6 +313,20 @@ function Users({ info }: { info: Info }) {
               )}
               {isAdmin && u.id !== info.user?.id && (
                 <div className="actions">
+                  <Button size="sm" variant="ghost" iconOnly icon={<KeyRound />} title="Set a new password" onClick={() => setPwFor(u)} />
+                  {u.two_factor && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      icon={<ShieldOff />}
+                      title="Turn off two-factor login (lost device)"
+                      onClick={async () => {
+                        if (await confirm({ title: `Turn off two-factor login for ${u.username}?`, body: <p className="muted">They can sign in with the password and set it up again.</p>, confirm: "Turn off", danger: true }))
+                          reset2fa.mutate(u.id);
+                      }}
+                    />
+                  )}
                   <Button
                     size="sm"
                     variant="ghost"
@@ -307,6 +342,24 @@ function Users({ info }: { info: Info }) {
             </div>
           ))}
         </div>}
+        {pwFor && (
+          <Dialog
+            title={`New password for ${pwFor.username}`}
+            onClose={() => setPwFor(null)}
+            footer={
+              <Button variant="primary" disabled={newPw.length < 8} loading={setPassword.isPending} onClick={() => setPassword.mutate({ id: pwFor.id, password: newPw })}>
+                Set password
+              </Button>
+            }
+          >
+            <div className="stack-sm">
+              <p className="muted small" style={{ margin: 0 }}>
+                Give it to them yourself. Their open sessions end when you set it.
+              </p>
+              <input className="input" type="password" autoFocus placeholder="New password (min. 8 characters)" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" />
+            </div>
+          </Dialog>
+        )}
         <div className="grid-2">
           {isAdmin ? (
           <form

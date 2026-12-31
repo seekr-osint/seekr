@@ -10,6 +10,10 @@ export function Login({ setup }: { setup: boolean }) {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Set when the password was right and a second factor is needed.
+  const [challenge, setChallenge] = useState("");
+  const [code, setCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -20,7 +24,12 @@ export function Login({ setup }: { setup: boolean }) {
     }
     setBusy(true);
     try {
-      await api.post(setup ? "/auth/setup" : "/auth/login", { username, password });
+      const res = await api.post<{ two_factor_required?: boolean; challenge?: string }>(setup ? "/auth/setup" : "/auth/login", { username, password });
+      if (res?.two_factor_required && res.challenge) {
+        setChallenge(res.challenge);
+        setPassword("");
+        return;
+      }
       await qc.invalidateQueries({ queryKey: ["info"] });
     } catch (err) {
       setError(errorMessage(err));
@@ -28,6 +37,65 @@ export function Login({ setup }: { setup: boolean }) {
       setBusy(false);
     }
   };
+
+  const submitCode = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await api.post("/auth/login/2fa", useRecovery ? { challenge, recovery_code: code } : { challenge, code });
+      await qc.invalidateQueries({ queryKey: ["info"] });
+    } catch (err) {
+      setError(errorMessage(err));
+      if (errorMessage(err).includes("sign in again")) {
+        setChallenge("");
+        setCode("");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (challenge) {
+    return (
+      <div className="login-wrap">
+        <form className="card login-card card-body stack" onSubmit={submitCode}>
+          <div className="brand">
+            <img src="/seekr-logo.png" alt="" />
+            <h2>{useRecovery ? "Recovery code" : "Enter your code"}</h2>
+            <p className="muted small" style={{ textAlign: "center" }}>
+              {useRecovery ? "One of the recovery codes you saved. It works once." : "The 6-digit code from your authenticator app."}
+            </p>
+          </div>
+          {error && <Alert tone="danger">{error}</Alert>}
+          <Field label={useRecovery ? "Recovery code" : "Code"}>
+            <input
+              className="input"
+              autoFocus
+              autoComplete="one-time-code"
+              inputMode={useRecovery ? "text" : "numeric"}
+              value={code}
+              onChange={(e) => setCode(useRecovery ? e.target.value : e.target.value.replace(/\D/g, "").slice(0, 6))}
+            />
+          </Field>
+          <Button type="submit" variant="primary" loading={busy} disabled={!code}>
+            Sign in
+          </Button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => {
+              setUseRecovery(!useRecovery);
+              setCode("");
+              setError("");
+            }}
+          >
+            {useRecovery ? "Use the app code instead" : "Use a recovery code"}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="login-wrap">

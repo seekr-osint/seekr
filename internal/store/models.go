@@ -255,4 +255,6 @@ type User struct {
 	PasswordHash string `json:"-"`
 	Role         string `json:"role"`
 	CreatedAt    string `json:"created_at"`
+	// TwoFactor is set in user lists: two-factor login is on for the user.
+	TwoFactor bool `json:"two_factor,omitempty"`
 }

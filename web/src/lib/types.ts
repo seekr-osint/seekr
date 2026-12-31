@@ -211,6 +211,8 @@ export interface User {
   username: string;
   role: "admin" | "member";
   created_at: string;
+  /** Set in the user list: two-factor login is on. */
+  two_factor?: boolean;
 }
 
 export interface Info {

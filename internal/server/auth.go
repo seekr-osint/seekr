@@ -227,6 +227,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
+	if t, err := s.Store.GetTOTP(r.Context(), u.ID); err == nil && t.Enabled {
+		// The password is right; the second factor finishes the sign-in.
+		writeJSON(w, http.StatusOK, map[string]any{"two_factor_required": true, "challenge": s.challenges.add(u.ID)})
+		return
+	}
 	if err := s.startSession(w, r, u); err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -295,6 +300,14 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
+	}
+	on, err := s.Store.TOTPUsers(r.Context())
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	for i := range us {
+		us[i].TwoFactor = on[us[i].ID]
 	}
 	writeJSON(w, http.StatusOK, us)
 }
@@ -454,6 +467,37 @@ func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Store.DeleteAPIToken(r.Context(), t.ID); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleAdminSetPassword sets a new password for another user, for someone
+// who forgot theirs. Their sessions end, so the new password is needed everywhere.
+func (s *Server) handleAdminSetPassword(w http.ResponseWriter, r *http.Request) {
+	id := urlParam(r, "id")
+	u, err := s.Store.GetUser(r.Context(), id)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	var body struct {
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if err := validCredentials(credentials{Username: u.Username, Password: body.Password}); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	hash, _ := bcrypt.GenerateFromPassword([]byte(body.Password), bcrypt.DefaultCost)
+	if err := s.Store.UpdateUserPassword(r.Context(), id, string(hash)); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	if err := s.Store.DeleteUserSessions(r.Context(), id); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}

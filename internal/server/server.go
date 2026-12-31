@@ -39,6 +39,8 @@ type Server struct {
 	Store   *store.Store
 	Config  config.Config
 	Version string
+	// challenges are sign-ins waiting for a second factor.
+	challenges loginChallenges
 	// Frontend is the built web interface (index.html at its root). May be nil.
 	Frontend fs.FS
 	// ServicesFile is the path of the user's custom services.json.
@@ -217,6 +219,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/auth/login", s.handleLogin)
 		r.Post("/auth/logout", s.handleLogout)
 		r.Post("/auth/setup", s.handleSetup)
+		r.Post("/auth/login/2fa", s.handleLoginTwoFactor)
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
@@ -239,6 +242,8 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/auth/users", s.handleListUsers)
 		r.Post("/auth/users", s.handleCreateUser)
 		r.Delete("/auth/users/{id}", s.handleDeleteUser)
+		r.Delete("/auth/users/{id}/2fa", s.handleAdminResetTwoFactor)
+		r.Put("/auth/users/{id}/password", s.handleAdminSetPassword)
 		r.Put("/auth/users/{id}/role", s.handleSetUserRole)
 		r.Put("/settings", s.handlePutSettings)
 		r.Get("/config", s.handleGetConfig)
@@ -254,6 +259,10 @@ func (s *Server) routes(r chi.Router) {
 		r.Post("/site-sessions/{domain}/resume", s.handleResumeSiteSession)
 	})
 	r.Post("/auth/password", s.handleChangePassword)
+	r.Get("/auth/2fa", s.handleTwoFactorStatus)
+	r.Post("/auth/2fa/setup", s.handleTwoFactorSetup)
+	r.Post("/auth/2fa/enable", s.handleTwoFactorEnable)
+	r.Post("/auth/2fa/disable", s.handleTwoFactorDisable)
 	r.Get("/tokens", s.handleListTokens)
 	r.Post("/tokens", s.handleCreateToken)
 	r.Delete("/tokens/{id}", s.handleDeleteToken)

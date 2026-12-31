@@ -398,6 +398,14 @@ CREATE TABLE files (
 CREATE INDEX files_person ON files(person_id, created_at);
 CREATE INDEX files_case ON files(case_id, created_at);
 `,
+	// v12: two-factor login (TOTP). The secret is sealed like other
+	// credentials; totp_recovery holds the hashes of unused recovery codes.
+	`
+ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN totp_recovery TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0;
+`,
 }
 
 // dataMigrations run after the SQL of the migration with the same version,
