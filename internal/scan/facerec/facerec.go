@@ -8,8 +8,7 @@
 // New returns ErrUnsupported and keeps seekr a single static binary.
 //
 // Even with embeddings, seekr only ever compares a picture against the people
-// already in a case (and the confirmed reference photos of a subject). It does
-// not search the open web for a face and cannot identify a stranger. A match
+// already in a case (and the confirmed reference photos of a subject). A match
 // is a lead to verify, not proof of identity.
 package facerec
 

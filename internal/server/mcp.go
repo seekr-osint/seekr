@@ -723,7 +723,7 @@ func mcpTools() []mcpTool {
 				return m.do(ctx, http.MethodPost, "/tools/reverse-image", map[string]any{"url": argStr(a, "url"), "media_id": argStr(a, "media_id")})
 			}},
 		{name: "face_match_case", title: "Match a face to the case", lookup: true,
-			description: "Detect faces in a picture (image URL or a picture stored on a person) and match them ONLY against the confirmed photos of people already in this case, to see whether it is someone you already have. It uses face-embedding recognition when the server has it enabled (robust to glasses, age and pose), otherwise a picture-framing heuristic. It never searches the web or identifies strangers: every match is a lead to verify, never proof. A close match on a different source is a reason to look closer, not a confirmed identity.",
+			description: "Detect faces in a picture (image URL or a picture stored on a person) and match them ONLY against the confirmed photos of people already in this case, to see whether it is someone you already have. It uses face-embedding recognition when the server has it enabled (robust to glasses, age and pose), otherwise a picture-framing heuristic. Every match is a lead to verify, never proof. A close match on a different source is a reason to look closer, not a confirmed identity.",
 			schema:      obj(nil, map[string]any{"url": str("Address of the image file"), "media_id": str("Or: ID of a picture stored on a person (from get_person)")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.do(ctx, http.MethodPost, "/tools/face-match", map[string]any{"url": argStr(a, "url"), "media_id": argStr(a, "media_id")})

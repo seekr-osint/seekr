@@ -142,8 +142,7 @@ export default function ImageTool() {
                   </Button>
                 </div>
                 <p className="small muted">
-                  Detects faces in this picture and compares them only against pictures already stored on people in seekr. It never searches the web for a
-                  face and cannot identify a stranger.
+                  Detects faces in this picture and compares them only against pictures already stored on people in seekr.
                 </p>
                 {faces.isError && <Alert tone="danger">{errorMessage(faces.error)}</Alert>}
                 {faces.data && <FaceMatches r={faces.data} />}
@@ -210,7 +209,7 @@ function FaceMatches({ r }: { r: FaceMatchResult }) {
               </span>
             </Link>
           ))}
-          <p className="small faint">A possible same person, not a confirmed identity — a lead to verify. Compared only against confirmed photos of people already in your case; never the open web.</p>
+          <p className="small faint">A possible same person, not a confirmed identity — a lead to verify. Compared only against confirmed photos of people already in your case.</p>
         </>
       )}
     </div>

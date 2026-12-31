@@ -61,8 +61,7 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
   on or off, or across ages, when the opt-in recognizer is built in (see
   [Face recognition](#face-recognition)). It runs locally with no external service, pictures
   found by automated discovery wait for review before they are trusted as references, every
-  match is a lead to verify rather than proof, and it compares only against your own case — it
-  does not search the open web for a face or identify a stranger.
+  match is a lead to verify rather than proof, and it compares only against your own case.
 - **Video analysis**: transcript, speakers, readable text and location clues of an Instagram
   reel, a TikTok, a YouTube video or an uploaded file ([below](#video-analysis)).
 
@@ -222,8 +221,7 @@ At runtime:
 Even with the recognizer, seekr compares a picture only against the confirmed photos of people
 already in a case. Pictures found by automated discovery (AI clients, imports, scans) are saved
 as **suggestions** and are not used as references until a person confirms them, so the
-comparison set stays reliable. It never searches the open web for a face and cannot identify a
-stranger; treat every match as a lead to verify.
+comparison set stays reliable. Treat every match as a lead to verify.
 
 ## Command line
 

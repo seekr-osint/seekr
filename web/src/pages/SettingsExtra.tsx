@@ -192,7 +192,7 @@ export const Integrations = withSettings("Optional integrations", (s) => (
     <h4 style={{ margin: "8px 0 0" }}>In-case face recognition</h4>
     <p className="muted small">
       Matches a picture against the <strong>confirmed</strong> photos of people already in your case — to tell whether a discovered picture shows someone you already have,
-      even with glasses on/off or across ages. It runs locally (no external service) and never searches the open web or identifies strangers. It needs a build made with{" "}
+      even with glasses on/off or across ages. It runs locally, with no external service. It needs a build made with{" "}
       <code>-tags recognize</code>; the model (non-commercial research license) is downloaded once on first use.
     </p>
     <div className="form-grid">

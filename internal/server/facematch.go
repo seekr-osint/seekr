@@ -53,9 +53,9 @@ type faceMatchResult struct {
 }
 
 // handleToolFaceMatch detects faces in an image (URL, stored media_id or an
-// upload) and matches them against the people already in the case. It never
-// searches the open web for a face: it only compares against media the actor
-// can see. Uploaded images are analyzed in memory and not stored.
+// upload) and matches them against the people already in the case: it only
+// compares against media the actor can see. Uploaded images are analyzed in
+// memory and not stored.
 func (s *Server) handleToolFaceMatch(w http.ResponseWriter, r *http.Request) {
 	data, exclude, ok := s.faceMatchInput(w, r)
 	if !ok {
