@@ -470,6 +470,12 @@ table.table { width: 100%; border-collapse: collapse; }
 
 /* Built-in AI agent run log */
 .agent-log { max-height: 360px; overflow-y: auto; padding: 8px 14px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); }
+.ai-log { max-height: 480px; overflow-y: auto; }
+.ai-log details + details { border-top: 1px solid var(--border); }
+.ai-log summary { padding: 8px 14px; cursor: pointer; }
+.ai-log summary:hover { background: var(--surface-hover); }
+.ai-log details[open] .ai-log-preview { display: none; }
+.ai-log-body { padding: 0 14px 12px; }
 .agent-ev { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
 .agent-ev .grow { flex: 1; min-width: 0; }
 .agent-ev.message { padding: 6px 10px; background: var(--surface-hover); border-radius: var(--radius); white-space: pre-wrap; }

@@ -68,8 +68,8 @@ func TestAgentRun(t *testing.T) {
 
 	fm := &fakeModel{replies: []string{
 		modelToolCall("c1", "get_person", map[string]any{"person_id": p.ID}),
-		modelToolCall("c2", "add_note", map[string]any{"person_id": p.ID, "note": "Searched X and Y; nothing confirmed."}),
-		`{"role":"assistant","content":"Summary: added a note."}`,
+		modelToolCall("c2", "add_ai_log", map[string]any{"person_id": p.ID, "text": "Searched X and Y; nothing confirmed."}),
+		`{"role":"assistant","content":"Summary: added a report."}`,
 	}}
 	model := httptest.NewServer(fm)
 	defer model.Close()
@@ -89,10 +89,10 @@ func TestAgentRun(t *testing.T) {
 		t.Fatalf("start: %d", code)
 	}
 	run = waitAgentRun(t, e, run.ID)
-	if run.Status != store.AgentDone || run.Steps != 2 || run.Summary != "Summary: added a note." || run.TokensIn != 300 {
+	if run.Status != store.AgentDone || run.Steps != 2 || run.Summary != "Summary: added a report." || run.TokensIn != 300 {
 		t.Fatalf("run: %+v", run)
 	}
-	if len(run.Log) != 2 || run.Log[0].Tool != "get_person" || !run.Log[0].OK || run.Log[1].Tool != "add_note" {
+	if len(run.Log) != 2 || run.Log[0].Tool != "get_person" || !run.Log[0].OK || run.Log[1].Tool != "add_ai_log" {
 		t.Errorf("log: %+v", run.Log)
 	}
 	if fm.auth != "Bearer sk-test" {
@@ -109,8 +109,13 @@ func TestAgentRun(t *testing.T) {
 	}
 	var person store.Person
 	e.do("GET", "/api/people/"+p.ID, nil, &person)
-	if !strings.Contains(person.Notes, "ai:seekr-agent-test-model") || !strings.Contains(person.Notes, "nothing confirmed") {
-		t.Errorf("note: %q", person.Notes)
+	if person.Notes != "" {
+		t.Errorf("the report must not end up in the notes: %q", person.Notes)
+	}
+	var log []store.AILogEntry
+	e.do("GET", "/api/people/"+p.ID+"/ai-log", nil, &log)
+	if len(log) != 1 || log[0].Source != "ai:seekr-agent-test-model" || !strings.Contains(log[0].Text, "nothing confirmed") {
+		t.Errorf("AI log: %+v", log)
 	}
 
 	// Connection test: the model calls the ping tool.

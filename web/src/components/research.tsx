@@ -97,6 +97,7 @@ function AgentPanel({ personId, status, onClose }: { personId: string; status: A
     else if (wasRunning.current) {
       wasRunning.current = null;
       qc.invalidateQueries({ queryKey: ["person", personId] });
+      qc.invalidateQueries({ queryKey: ["ai-log", personId] });
     }
   }, [running, personId, qc]);
   const start = useMutation({

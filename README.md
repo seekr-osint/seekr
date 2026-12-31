@@ -30,7 +30,8 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 **People and data**
 
 - **People** are targets or sock puppets. Each has a profile (name, aliases, birthday,
-  gender, nationality and so on), tags, and free-form notes.
+  gender, nationality and so on), tags, and free-form notes. Reports of AI clients on their
+  work are kept in a separate AI log.
 - **Identifiers** are typed: email, phone, username, IP, address, domain, website,
   occupation, education, hobby, club, vehicle, crypto wallet, document, location and other.
   Each one records where it came from, a confidence level and optional start/end dates.
@@ -317,8 +318,12 @@ expand an identifier, summarize a case, find contradictions, draft a report).
 `research_person` prompt. A connected client reads the current report
 (`get_person_report`), searches the web with targeted queries (`web_search`, with `site:`
 filters for social networks), reads the promising pages (`read_page`) and the dedicated
-lookups, and adds what it can corroborate as suggestions with source URLs, plus a note on
-what it searched and ruled out. It saves pictures with `save_image`: profile pictures of the person's accounts and photos
+lookups, and adds what it can corroborate as suggestions with source URLs. What it
+searched and ruled out goes to the person's **AI log** (`add_ai_log`), shown below the notes on
+the Notes tab and read by later runs (`get_ai_log`); it is not part of reports. The notes stay
+yours: the AI reads them and can add single short facts such as "Drives a brown car"
+(`add_note`, 300 characters at most), each marked with the client, the date and the source.
+It saves pictures with `save_image`: profile pictures of the person's accounts and photos
 in articles that name them (`read_page` lists a page's images). A picture is stored once per person:
 the same profile picture on GitHub and LinkedIn, even resized or re-compressed, is recognised by
 its perceptual hash, the larger copy is kept, and every place it was found is listed with it. It also uses the lookup sites from the Guide (`lookup_sites`) for the person's

@@ -161,7 +161,7 @@ function MediaDialog({ person, media, onClose }: { person: PersonDetail; media: 
     },
     onError: onErr,
   });
-  const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, ...core } = person;
+  const { items: _i, accounts: _a, relations: _r, memberships: _m, media: _media, notes: _n, ...core } = person;
   const isAvatar = person.avatar_id === media.id;
   const navigate = useNavigate();
   const exiftool = useExternalTools().data?.find((t) => t.id === "exiftool" && t.available);

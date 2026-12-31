@@ -27,6 +27,7 @@ type Dump struct {
 	Organizations []Organization `json:"organizations"`
 	Memberships   []Membership   `json:"memberships"`
 	Media         []MediaDump    `json:"media"`
+	AILog         []AILogEntry   `json:"ai_log"`
 }
 
 // MediaDump is an image including its bytes (base64 in JSON).
@@ -50,6 +51,11 @@ func (s *Store) Export(ctx context.Context) (Dump, error) {
 		d.People = append(d.People, det.Person)
 		d.Items = append(d.Items, det.Items...)
 		d.Accounts = append(d.Accounts, det.Accounts...)
+		log, err := s.ListAILog(ctx, ps.ID)
+		if err != nil {
+			return d, err
+		}
+		d.AILog = append(d.AILog, log...)
 		for _, m := range det.Media {
 			info, data, err := s.GetMedia(ctx, m.ID)
 			if err != nil {
@@ -123,12 +129,19 @@ func (s *Store) importDump(ctx context.Context, d Dump) (ImportResult, error) {
 			continue
 		}
 		created, updated := p.CreatedAt, p.UpdatedAt
+		// Exports of older versions have the AI log inside the notes.
+		var oldLog []AILogEntry
+		p.Notes, oldLog = splitAINotes(p.Notes, p.CreatedAt)
 		if err := s.createPerson(ctx, tx, &p); err != nil {
 			return res, err
 		}
 		if updated != "" {
 			tx.ExecContext(ctx, `UPDATE people SET created_at=?, updated_at=? WHERE id=?`, created, updated, p.ID)
 		}
+		for j := range oldLog {
+			oldLog[j].PersonID = p.ID
+		}
+		d.AILog = append(d.AILog, oldLog...)
 		imported[p.ID] = true
 		res.People++
 	}
@@ -154,6 +167,15 @@ func (s *Store) importDump(ctx context.Context, d Dump) (ImportResult, error) {
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO accounts (`+accountCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
 			orNewID(a.ID), a.PersonID, a.Service, a.Username, a.URL, a.Status, a.DisplayName, a.Bio, a.AvatarURL,
 			a.Data, orNow(a.CreatedAt), orNow(a.CheckedAt)); err != nil {
+			return res, err
+		}
+	}
+	for i := range d.AILog {
+		e := d.AILog[i]
+		if !imported[e.PersonID] {
+			continue
+		}
+		if err := s.createAILog(ctx, tx, &e); err != nil {
 			return res, err
 		}
 	}

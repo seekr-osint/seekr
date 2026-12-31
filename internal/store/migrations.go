@@ -1,5 +1,10 @@
 package store
 
+import (
+	"context"
+	"database/sql"
+)
+
 // migrations are applied in order; the index+1 is stored in PRAGMA
 // user_version. Never edit a released migration, append a new one instead.
 var migrations = []string{
@@ -324,4 +329,22 @@ CREATE INDEX agent_runs_person ON agent_runs(person_id, created_at);
 `,
 	// v6: the conversation of an agent run, so a failed or interrupted run can be resumed.
 	`ALTER TABLE agent_runs ADD COLUMN messages TEXT NOT NULL DEFAULT '';`,
+	// v7: reports of AI clients, which used to be appended to the notes.
+	// moveAINotes moves the existing ones.
+	`
+CREATE TABLE ai_log (
+	id         TEXT PRIMARY KEY,
+	person_id  TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+	source     TEXT NOT NULL DEFAULT '',
+	text       TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX ai_log_person ON ai_log(person_id, created_at);
+`,
+}
+
+// dataMigrations run after the SQL of the migration with the same version,
+// in the same transaction.
+var dataMigrations = map[int]func(*Store, context.Context, *sql.Tx) error{
+	7: (*Store).moveAINotes,
 }

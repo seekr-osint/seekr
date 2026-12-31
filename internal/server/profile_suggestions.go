@@ -113,6 +113,15 @@ func normalizeProfileValue(field, value string) (string, string) {
 	return value, ""
 }
 
+// writeSource names who sends a request: "ai:<client>" for AI clients, the
+// user's name otherwise.
+func writeSource(r *http.Request) string {
+	if r.Header.Get("X-Seekr") == "mcp" {
+		return "ai:" + firstNonEmpty(r.Header.Get("X-Seekr-Client"), "unknown")
+	}
+	return actorFrom(r.Context()).Name
+}
+
 func (s *Server) handleListProfileSuggestions(w http.ResponseWriter, r *http.Request) {
 	status := r.URL.Query().Get("status")
 	if status != "" && status != store.SuggestionPending && status != store.SuggestionAccepted && status != store.SuggestionRejected {
@@ -150,10 +159,7 @@ func (s *Server) handleCreateProfileSuggestion(w http.ResponseWriter, r *http.Re
 	g.Reason = truncate(g.Reason, 1000)
 	g.Confidence = min(max(g.Confidence, 1), 100)
 	g.PersonID = urlParam(r, "id")
-	g.Source = actorFrom(r.Context()).Name
-	if r.Header.Get("X-Seekr") == "mcp" {
-		g.Source = "ai:" + firstNonEmpty(r.Header.Get("X-Seekr-Client"), "unknown")
-	}
+	g.Source = writeSource(r)
 	created, err := s.Store.CreateProfileSuggestion(r.Context(), &g)
 	if err != nil {
 		s.writeStoreError(w, err)

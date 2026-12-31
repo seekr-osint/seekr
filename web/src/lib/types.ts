@@ -21,6 +21,16 @@ export interface Person {
   updated_at: string;
 }
 
+/** A report an AI client wrote about its work on a person. */
+export interface AILogEntry {
+  id: string;
+  person_id: string;
+  source: string;
+  text: string;
+  /** A timestamp, or only a date for entries moved out of old notes. */
+  created_at: string;
+}
+
 export interface PersonSummary {
   id: string;
   kind: PersonKind;

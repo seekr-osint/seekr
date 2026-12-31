@@ -24,12 +24,16 @@ export function usePerson(id: string) {
   return useQuery({ queryKey: ["person", id], queryFn: () => api.get<PersonDetail>(`/people/${enc(id)}`) });
 }
 
-/** Saves the core person fields; used by the overview and notes tabs. */
+/**
+ * Saves the core person fields; used by the overview and notes tabs. Leave
+ * notes out unless they were edited: the server then keeps the current ones,
+ * which an AI run may have added to since the page was loaded.
+ */
 export function useSavePerson(id: string) {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
-    mutationFn: (p: Person) => api.put<Person>(`/people/${enc(id)}`, p),
+    mutationFn: (p: Omit<Person, "notes"> & { notes?: string }) => api.put<Person>(`/people/${enc(id)}`, p),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["person", id] });
       qc.invalidateQueries({ queryKey: ["people"] });

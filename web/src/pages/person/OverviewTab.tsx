@@ -227,7 +227,8 @@ function ProfileForm({ person, onDone }: { person: PersonDetail; onDone: () => v
       onSubmit={(e) => {
         e.preventDefault();
         if (!p.name.trim()) return;
-        save.mutate(p, {
+        const { notes: _n, ...fields } = p;
+        save.mutate(fields, {
           onSuccess: () => {
             toast("Saved");
             onDone();

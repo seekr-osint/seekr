@@ -81,11 +81,27 @@ func (s *Server) handleGetPerson(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) {
-	var p store.Person
-	if !readJSON(w, r, &p) {
+	// Without "notes" in the body the notes stay as they are, so editing the
+	// profile does not undo notes an AI client added in the meantime.
+	var body struct {
+		store.Person
+		Notes *string `json:"notes"`
+	}
+	if !readJSON(w, r, &body) {
 		return
 	}
+	p := body.Person
 	p.ID = urlParam(r, "id")
+	if body.Notes != nil {
+		p.Notes = *body.Notes
+	} else {
+		cur, err := s.Store.GetPerson(r.Context(), p.ID)
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		p.Notes = cur.Notes
+	}
 	if msg := validatePerson(&p); msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
 		return

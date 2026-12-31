@@ -370,7 +370,7 @@ func (s *Server) runAgent(ctx context.Context, cfg agentConfig, actor *Actor, ru
 		if !warned && run.Steps >= cfg.MaxSteps-3 {
 			warned = true
 			msgs = append(msgs, chatMessage{Role: "user", Content: fmt.Sprintf(
-				"You have used %d of %d tool calls. Record what you found now (add_note with sources and open questions), then reply with your summary.",
+				"You have used %d of %d tool calls. Record what you found now (add_ai_log with sources and open questions), then reply with your summary.",
 				run.Steps, cfg.MaxSteps)})
 		}
 	}
