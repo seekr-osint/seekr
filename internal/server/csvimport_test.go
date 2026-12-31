@@ -134,3 +134,11 @@ func TestCSVImportWithPreviewDryRunAndMerge(t *testing.T) {
 		t.Fatalf("mapping without name: %d", code)
 	}
 }
+
+func TestCSVSuggestAliases(t *testing.T) {
+	for _, h := range []string{"Aliases", "alias", "also known as", "Alternative_Names"} {
+		if got := csvSuggest(h); got != "aliases" {
+			t.Errorf("csvSuggest(%q) = %q, want %q", h, got, "aliases")
+		}
+	}
+}
