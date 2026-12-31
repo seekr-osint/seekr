@@ -225,6 +225,21 @@ export interface NoteSuggestion {
   created_at: string;
 }
 
+/** A new person an AI client suggests because of a relation or a shared case. */
+export interface PersonSuggestion {
+  id: string;
+  name: string;
+  summary: string;
+  relation: string;
+  case_id: string;
+  identifiers: { kind: string; value: string }[];
+  reason: string;
+  source_url: string;
+  confidence: number;
+  source: string;
+  matches: { id: string; name: string }[];
+}
+
 /** The notes of a person after one change. */
 export interface NoteVersion {
   id: string;
@@ -236,6 +251,8 @@ export interface NoteVersion {
 export interface PersonDetail extends Person {
   profile_suggestions?: ProfileSuggestion[];
   note_suggestions?: NoteSuggestion[];
+  person_suggestions?: PersonSuggestion[];
+  cases?: { id: string; name: string }[];
   items: Item[];
   accounts: Account[];
   relations: RelationView[];

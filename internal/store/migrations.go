@@ -471,6 +471,28 @@ BEGIN
 	INSERT OR IGNORE INTO deleted_video_files (file) VALUES (OLD.file);
 END;
 `,
+	// v15: new people an AI client suggests while researching a person.
+	`
+CREATE TABLE person_suggestions (
+	id          TEXT PRIMARY KEY,
+	person_id   TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+	name        TEXT NOT NULL,
+	summary     TEXT NOT NULL DEFAULT '',
+	relation    TEXT NOT NULL DEFAULT '',
+	case_id     TEXT NOT NULL DEFAULT '',
+	identifiers TEXT NOT NULL DEFAULT '[]',
+	reason      TEXT NOT NULL DEFAULT '',
+	source_url  TEXT NOT NULL DEFAULT '',
+	confidence  INTEGER NOT NULL DEFAULT 0,
+	source      TEXT NOT NULL DEFAULT '',
+	status      TEXT NOT NULL DEFAULT 'pending',
+	created_at  TEXT NOT NULL,
+	decided_by  TEXT NOT NULL DEFAULT '',
+	decided_at  TEXT NOT NULL DEFAULT '',
+	created_id  TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX person_suggestions_person ON person_suggestions(person_id, status);
+`,
 }
 
 // dataMigrations run after the SQL of the migration with the same version,

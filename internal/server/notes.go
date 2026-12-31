@@ -207,6 +207,17 @@ func (s *Server) renderPrompt(ctx context.Context, a *Actor, p mcpPrompt, args m
 	if p.name != "research_person" || id == "" || !a.Access.CanSeePerson(id) {
 		return text
 	}
+	if cases, _ := s.visibleCases(ctx, a, id); len(cases) > 0 {
+		var b strings.Builder
+		for _, c := range cases {
+			fmt.Fprintf(&b, "- %s (case_id %s)", mdLine(c.Name), c.ID)
+			if c.Purpose != "" {
+				b.WriteString(": " + truncate(mdLine(c.Purpose), 300))
+			}
+			b.WriteString("\n")
+		}
+		text += "\n\nThe person is part of these cases; get_case shows who else is:\n" + wrapUntrustedText("cases", strings.TrimSpace(b.String()))
+	}
 	open, err := s.Store.OpenQuestions(ctx, id)
 	if err != nil || len(open) == 0 {
 		return text

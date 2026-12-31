@@ -88,11 +88,24 @@ func (s *Server) handleGetPerson(w http.ResponseWriter, r *http.Request) {
 	d.Relations = rels
 	pending, _ := s.Store.ListProfileSuggestions(r.Context(), d.ID, store.SuggestionPending)
 	notes, _ := s.Store.ListNoteSuggestions(r.Context(), d.ID, store.SuggestionPending)
+	people, _ := s.personSuggestions(r, d.ID, store.SuggestionPending)
+	type caseRef struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	cases := []caseRef{}
+	if cs, err := s.visibleCases(r.Context(), actorFrom(r.Context()), d.ID); err == nil {
+		for _, c := range cs {
+			cases = append(cases, caseRef{c.ID, c.Name})
+		}
+	}
 	writeJSON(w, http.StatusOK, struct {
 		store.PersonDetail
 		ProfileSuggestions []store.ProfileSuggestion `json:"profile_suggestions"`
 		NoteSuggestions    []store.NoteSuggestion    `json:"note_suggestions"`
-	}{d, pending, notes})
+		PersonSuggestions  []store.PersonSuggestion  `json:"person_suggestions"`
+		Cases              []caseRef                 `json:"cases"`
+	}{d, pending, notes, people, cases})
 }
 
 func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) {
@@ -168,6 +181,12 @@ func (s *Server) handleMarkdown(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "\n## Suggested notes (not reviewed yet)\n\n")
 		for _, g := range gs {
 			io.WriteString(w, g.Line()+"\n")
+		}
+	}
+	if gs, err := s.personSuggestions(r, d.ID, store.SuggestionPending); err == nil && len(gs) > 0 {
+		io.WriteString(w, "\n## Suggested people (not reviewed yet)\n\n")
+		for _, g := range gs {
+			fmt.Fprintf(w, "- %s: %s (%d%%, from %s): %s\n", mdLine(g.Name), mdLine(connection(g)), g.Confidence, mdLine(g.Source), mdLine(g.Reason))
 		}
 	}
 	// Captured pages, with their IDs so an AI client can open them with

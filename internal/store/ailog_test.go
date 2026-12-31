@@ -49,7 +49,7 @@ func TestMigrationMovesAINotes(t *testing.T) {
 	// Back to the schema before the AI log. Everything added by later
 	// migrations is dropped here too, so the ones that re-run below start from
 	// a faithful v6 state. Keep this list in step with new migrations.
-	if _, err := s.DB().Exec(`DROP TABLE ai_log; DROP TABLE note_suggestions; DROP TABLE note_versions; ALTER TABLE media DROP COLUMN faces; ALTER TABLE media DROP COLUMN review; DROP TABLE IF EXISTS files; ALTER TABLE users DROP COLUMN totp_secret; ALTER TABLE users DROP COLUMN totp_enabled; ALTER TABLE users DROP COLUMN totp_recovery; ALTER TABLE users DROP COLUMN totp_last_step; DROP TABLE IF EXISTS case_tasks; ALTER TABLE cases DROP COLUMN assignee_id; DROP TABLE account_avatars; ALTER TABLE account_snapshots DROP COLUMN avatar_id; DROP TABLE channel_videos; DROP TABLE channel_jobs; DROP TABLE deleted_video_files; PRAGMA user_version = 6`); err != nil {
+	if _, err := s.DB().Exec(`DROP TABLE ai_log; DROP TABLE note_suggestions; DROP TABLE note_versions; ALTER TABLE media DROP COLUMN faces; ALTER TABLE media DROP COLUMN review; DROP TABLE IF EXISTS files; ALTER TABLE users DROP COLUMN totp_secret; ALTER TABLE users DROP COLUMN totp_enabled; ALTER TABLE users DROP COLUMN totp_recovery; ALTER TABLE users DROP COLUMN totp_last_step; DROP TABLE IF EXISTS case_tasks; ALTER TABLE cases DROP COLUMN assignee_id; DROP TABLE account_avatars; ALTER TABLE account_snapshots DROP COLUMN avatar_id; DROP TABLE channel_videos; DROP TABLE channel_jobs; DROP TABLE deleted_video_files; DROP TABLE person_suggestions; PRAGMA user_version = 6`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

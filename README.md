@@ -358,6 +358,12 @@ the web and read pages, capture pages and draft reports. It also offers
 resources (`seekr://person/{id}`, `seekr://case/{id}`) and prompts (research a person online,
 expand an identifier, summarize a case, find contradictions, draft a report).
 
+**Suggested people.** When the AI comes across someone who is not recorded yet but is related
+to the person it researches, or part of one of their cases, it suggests them (`suggest_person`)
+with the connection, the source and the identifiers it found. Suggestions wait on the
+*Relations* tab. Nobody is created until you accept: there you can change the name and relation,
+choose the cases, or link someone you already recorded. Rejected people are not suggested again.
+
 **Research a person with AI.** On a person's page, *Research with AI* shows the
 `research_person` prompt. A connected client reads the current report
 (`get_person_report`), searches the web with targeted queries (`web_search`, with `site:`

@@ -193,6 +193,8 @@ func (s *Store) MergePeople(ctx context.Context, keepID, otherID string) error {
 		`UPDATE case_events SET person_id = ?1 WHERE person_id = ?2`,
 		`UPDATE ai_log SET person_id = ?1 WHERE person_id = ?2`,
 		`UPDATE note_suggestions SET person_id = ?1 WHERE person_id = ?2`,
+		`UPDATE person_suggestions SET person_id = ?1 WHERE person_id = ?2`,
+		`UPDATE person_suggestions SET created_id = ?1 WHERE created_id = ?2`,
 	}
 	for _, q := range steps {
 		if _, err := tx.ExecContext(ctx, q, keepID, otherID); err != nil {
