@@ -13,7 +13,7 @@
 
 # The web interface is the same for every platform, so it is built once on the
 # build machine. npm can hang under emulation.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
