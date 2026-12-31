@@ -97,6 +97,9 @@ RUN if [ "$WITH_TOOLS" = "1" ]; then \
       if [ -n "$failed" ]; then echo "WARNING: not installed:$failed" >&2; fi; \
     fi
 COPY --from=gotools /out/ /usr/local/bin/
+# New volumes take over the owner of these directories. Without them Docker
+# would create the volumes for root, and seekr could not write to them.
+RUN mkdir /data /config && chown seekr:seekr /data /config
 USER seekr
 ENV SEEKR_DATA_DIR=/data SEEKR_CONFIG_DIR=/config
 VOLUME ["/data", "/config"]
