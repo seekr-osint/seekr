@@ -38,7 +38,8 @@ type DotfileFinding struct {
 	Rule     string `json:"rule"`
 	Severity string `json:"severity"` // high, medium, low
 	Line     int    `json:"line"`
-	Match    string `json:"match"` // redacted for secrets
+	Match    string `json:"match"` // redacted for secrets, for display
+	Value    string `json:"value"` // raw matched text, for saving as evidence
 }
 
 // DotfilesResult is returned by Scan.
@@ -215,7 +216,7 @@ func (d *DotfilesScanner) Scan(ctx context.Context, username string) (DotfilesRe
 			for _, m := range matches {
 				res.Findings = append(res.Findings, DotfileFinding{
 					Repo: c.repo.FullName, Path: c.path, URL: fmt.Sprintf("%s#L%d", base, m.Line),
-					Rule: m.Rule, Severity: m.Severity, Line: m.Line, Match: m.Match,
+					Rule: m.Rule, Severity: m.Severity, Line: m.Line, Match: m.Match, Value: m.Value,
 				})
 			}
 			mu.Unlock()

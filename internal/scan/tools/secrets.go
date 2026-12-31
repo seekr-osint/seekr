@@ -8,12 +8,14 @@ import (
 
 // SecretMatch is a potentially sensitive value found in a piece of text:
 // a credential someone committed, or personal data such as an email address.
-// Match is already redacted for secrets, so it is safe to display and store.
+// Match is redacted for secrets, so it is safe to display. Value is the raw
+// matched text, for saving the finding as evidence.
 type SecretMatch struct {
 	Rule     string `json:"rule"`
 	Severity string `json:"severity"` // high, medium, low
 	Line     int    `json:"line"`
 	Match    string `json:"match"`
+	Value    string `json:"value"`
 }
 
 type secretRule struct {
@@ -77,7 +79,7 @@ func ScanSecrets(text string) []SecretMatch {
 			if rule.redact {
 				display = redactSecret(val)
 			}
-			out = append(out, SecretMatch{Rule: rule.name, Severity: rule.severity, Line: line, Match: display})
+			out = append(out, SecretMatch{Rule: rule.name, Severity: rule.severity, Line: line, Match: display, Value: val})
 		}
 	}
 	return out

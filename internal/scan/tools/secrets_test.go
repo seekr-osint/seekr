@@ -29,8 +29,9 @@ func TestScanSecrets(t *testing.T) {
 		}
 	}
 
-	if m, _ := findRule(ms, "GitHub token"); m.Severity != "high" || m.Match == "ghp_0123456789abcdef0123456789abcdef0123" {
-		t.Errorf("github token should be high severity and redacted: %+v", m)
+	if m, _ := findRule(ms, "GitHub token"); m.Severity != "high" || m.Match == "ghp_0123456789abcdef0123456789abcdef0123" ||
+		m.Value != "ghp_0123456789abcdef0123456789abcdef0123" {
+		t.Errorf("github token should be high severity, redacted in Match but raw in Value: %+v", m)
 	}
 	if m, _ := findRule(ms, "Email address"); m.Match != "jane.doe@realmail.net" {
 		t.Errorf("email should not be redacted: %+v", m)

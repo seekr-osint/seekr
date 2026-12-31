@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { enc } from "../../lib/api";
+import { api, enc } from "../../lib/api";
 import { Alert, Badge, Card, Empty, ExtLink } from "../../components/ui";
-import { ToolForm, ToolPage, ToolResult, useLookup } from "../../components/tool";
+import { SaveToPerson, ToolForm, ToolPage, ToolResult, useLookup } from "../../components/tool";
 
 interface Finding {
   repo: string;
@@ -12,6 +12,7 @@ interface Finding {
   severity: "high" | "medium" | "low";
   line: number;
   match: string;
+  value: string;
 }
 
 interface Result {
@@ -30,6 +31,15 @@ const SEVERITY_TONE: Record<string, "danger" | "warning" | "accent"> = {
   medium: "warning",
   low: "accent",
 };
+
+// noteLine turns a finding into a single-line note, including the raw value
+// (the committed secret or address), trimmed to the note length limit.
+function noteLine(f: Finding): string {
+  const prefix = `${f.severity.toUpperCase()} · ${f.rule} — ${f.repo}/${f.path}:${f.line} — `;
+  const room = 300 - prefix.length;
+  const val = f.value.length > room ? f.value.slice(0, Math.max(0, room - 1)) + "…" : f.value;
+  return prefix + val;
+}
 
 export default function DotfilesTool() {
   const [value, setValue] = useState("");
@@ -98,6 +108,23 @@ export default function DotfilesTool() {
                   <pre className="code-block">{f.match}</pre>
                 </Card>
               ))
+            )}
+
+            {r.findings.length > 0 && (
+              <div>
+                <SaveToPerson
+                  label="Save findings to notes"
+                  suggestedName={r.username}
+                  save={async (pid) => {
+                    for (const f of r.findings) {
+                      await api.post(`/people/${enc(pid)}/notes`, { text: noteLine(f), source_url: f.url });
+                    }
+                  }}
+                />
+                <p className="muted small" style={{ marginTop: "0.5rem" }}>
+                  Saves one note per finding, including the full value found (not the redacted preview above).
+                </p>
+              </div>
             )}
           </div>
         )}
