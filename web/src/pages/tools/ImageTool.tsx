@@ -143,8 +143,7 @@ export default function ImageTool() {
                   ))}
                 </div>
                 <p className="small muted">
-                  {value && !file ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."} Face
-                  recognition engines are deliberately not included.
+                  {value && !file ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."}
                 </p>
               </div>
             </Card>
