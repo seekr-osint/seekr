@@ -1,71 +1,48 @@
-# This is an example .goreleaser.yml file with some sensible defaults.
-# Make sure to check the documentation at https://goreleaser.com
+version: 2
+
 before:
   hooks:
-    - go generate ./...
-    - tsc --project web
+    - go mod tidy
+    - sh -c "cd web && npm ci && npm run build"
+
 builds:
-  - main: ./cmd/seekr-cli/main.go
-    id: "seekr-cli"
-    binary: seekr-cli
-    goos:
-      - linux
-      - windows
-        #- darwin
-        #- freebsd
-    goarch:
-      - amd64
-        #- arm64
-    tags:
-      - osusergo
-      - netgo
-      - static_build
-    asmflags:
-      - -trimpath
-    ldflags:
-      - -s -w
-      - "-X main.version={{ .Version }}"
-    env:
-      - CGO_ENABLED=0
-  - main: ./main.go
-    id: "seekr"
+  - id: seekr
+    main: ./cmd/seekr
     binary: seekr
-    goos:
-      - linux
-      - windows
-        #- darwin
-        #- freebsd
-    goarch:
-      - amd64
-        #- arm64
-    tags:
-      - osusergo
-      - netgo
-      - static_build
-    asmflags:
-      - -trimpath
-    ldflags:
-      - -s -w
-      - "-X main.version={{ .Version }}"
     env:
       - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos: [linux, windows, darwin, freebsd]
+    goarch: [amd64, arm64]
     ignore:
       - goos: windows
         goarch: arm64
-      - goos: windows
+      - goos: freebsd
         goarch: arm64
+
 archives:
-  -
-    format: binary
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
-      - ./result/Seekr.AppImage
+      - LICENSE
+      - README.md
+
 checksum:
-  name_template: 'checksums.txt'
+  name_template: checksums.txt
+
 snapshot:
-  name_template: "{{ incpatch .Version }}-next"
+  version_template: "{{ incpatch .Version }}-next"
+
 changelog:
   sort: asc
   filters:
     exclude:
-      - '^docs:'
-      - '^test:'
+      - "^docs:"
+      - "^test:"
+      - "^chore"

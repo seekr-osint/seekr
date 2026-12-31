@@ -1,42 +1,28 @@
-# Releaser workflow setup
-# https://goreleaser.com/ci/actions/
-#
 name: release
 
-# run only on tags
 on:
-  workflow_dispatch:
   push:
-    tags:
-      - '*'
+    tags: ["v*"]
 
 permissions:
-   contents: write # needed to write releases
-   id-token: write # needed for keyless signing
-   packages: write # needed for ghcr access
+  contents: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v5
         with:
-          fetch-depth: 0 # this is important, otherwise it won't checkout the full tree (i.e. no previous tags)
-      - uses: actions/setup-go@v4
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
         with:
-          go-version: '1.20.3'
-      - uses: cachix/install-nix-action@v19
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
         with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
-      - run: nix build .#seekr-appimage
-      - name: Setup Node.js
-        uses: actions/setup-node@v2.5.2
-      - name: install tsc
-        run: npm install -g typescript
-      - uses: sigstore/cosign-installer@v2.8.1         # installs cosign
-      - uses: goreleaser/goreleaser-action@v4.2.0          # run goreleaser
+          node-version: 22
+      - uses: goreleaser/goreleaser-action@v6
         with:
-          version: latest
+          version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
