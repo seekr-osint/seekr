@@ -710,7 +710,7 @@ func mcpTools() []mcpTool {
 				return m.get(ctx, "/tools/page?"+q.Encode())
 			}},
 		{name: "analyze_video", title: "Analyze video", lookup: true,
-			description: "Download a public video (Instagram reel or post, TikTok, YouTube, X, Facebook and other video sites) and analyze it: a transcript, what happens, who says what in interviews and conversations, readable text, and where it was filmed with the evidence. People are named only from captions, speech or on-screen text, never from their faces. Takes one to several minutes and uses many tokens, so use it for videos that matter to the case. Treat location and speaker conclusions as leads to verify.",
+			description: "Download a public video (Instagram reel or post, TikTok, YouTube, X, Facebook and other video sites) and analyze it: a transcript, what happens, who says what in interviews and conversations, readable text, and where it was filmed with the evidence. People are named only from captions, speech or on-screen text. Takes one to several minutes and uses many tokens, so use it for videos that matter to the case. Treat location and speaker conclusions as leads to verify.",
 			schema: obj([]string{"url"}, map[string]any{"url": str("Address of the post or video page"),
 				"question": str("What you want to know in particular, e.g. \"Which city is this?\""), "person_id": str("Person the research is about (uses their case's proxy)")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
