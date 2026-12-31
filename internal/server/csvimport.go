@@ -69,6 +69,8 @@ func csvSuggest(header string) string {
 		return "item:address"
 	case h == "tags" || h == "tag" || h == "labels":
 		return "tags"
+	case h == "aliases" || h == "alias" || h == "also_known_as" || h == "alternative_names":
+		return "aliases"
 	case h == "notes" || h == "summary" || h == "description":
 		return "summary"
 	}
