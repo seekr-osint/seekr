@@ -319,6 +319,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Post("/profile-suggestions/{sid}/reject", s.handleDecideProfileSuggestion(false))
 	})
 	r.Get("/tags", s.handleTags)
+	r.Get("/users", s.handleListUserNames)
 	r.Get("/guide", s.handleGuide)
 
 	r.Route("/items/{id}", func(r chi.Router) {
@@ -384,6 +385,10 @@ func (s *Server) routes(r chi.Router) {
 		r.Put("/people/{pid}", s.handleAddCasePerson)
 		r.Delete("/people/{pid}", s.handleRemoveCasePerson)
 		r.Put("/members", s.handleSetCaseMembers)
+		r.Get("/tasks", s.handleListCaseTasks)
+		r.Post("/tasks", s.handleCreateCaseTask)
+		r.Put("/tasks/{tid}", s.handleUpdateCaseTask)
+		r.Delete("/tasks/{tid}", s.handleDeleteCaseTask)
 		r.Get("/timeline", s.handleCaseTimeline)
 		r.Post("/events", s.handleCreateCaseEvent)
 		r.Delete("/events/{eid}", s.handleDeleteCaseEvent)

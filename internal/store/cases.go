@@ -30,6 +30,10 @@ type Case struct {
 	UpdatedAt      string `json:"updated_at"`
 	PeopleCount    int    `json:"people_count"`
 	EvidenceCount  int    `json:"evidence_count"`
+	// AssigneeID is the user responsible for the case ("" for nobody);
+	// Assignee is their name.
+	AssigneeID string `json:"assignee_id"`
+	Assignee   string `json:"assignee"`
 }
 
 // CaseMember gives a user access to a members-only case.
@@ -74,8 +78,9 @@ type Evidence struct {
 var caseSelect = `SELECT c.id, c.name, c.status, c.description, c.purpose, c.legal_basis, c.visibility, c.proxy,
 	c.retention_until, c.created_by, c.created_at, c.updated_at,
 	(SELECT COUNT(*) FROM case_people cp WHERE cp.case_id = c.id),
-	(SELECT COUNT(*) FROM evidence e WHERE ` + caseEvidenceWhere("c.id") + `)
-	FROM cases c`
+	(SELECT COUNT(*) FROM evidence e WHERE ` + caseEvidenceWhere("c.id") + `),
+	c.assignee_id, COALESCE(u.username, '')
+	FROM cases c LEFT JOIN users u ON u.id = c.assignee_id`
 
 // caseEvidenceWhere matches the captures of a case: those filed under it,
 // and those of its people that are filed under no case (for example pages
@@ -88,7 +93,7 @@ func caseEvidenceWhere(caseID string) string {
 func scanCase(r scanner) (Case, error) {
 	var c Case
 	err := r.Scan(&c.ID, &c.Name, &c.Status, &c.Description, &c.Purpose, &c.LegalBasis, &c.Visibility, &c.Proxy,
-		&c.RetentionUntil, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.PeopleCount, &c.EvidenceCount)
+		&c.RetentionUntil, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.PeopleCount, &c.EvidenceCount, &c.AssigneeID, &c.Assignee)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -97,7 +102,9 @@ func scanCase(r scanner) (Case, error) {
 
 func normalizeCase(c *Case) {
 	c.Name = strings.TrimSpace(c.Name)
-	if c.Status != "closed" {
+	switch c.Status {
+	case "closed", "on_hold":
+	default:
 		c.Status = "open"
 	}
 	if c.Visibility != VisibilityMembers {
@@ -111,9 +118,9 @@ func (s *Store) CreateCase(ctx context.Context, c *Case) error {
 	c.ID = NewID()
 	c.CreatedAt, c.UpdatedAt = now(), now()
 	_, err := s.db.ExecContext(ctx, `INSERT INTO cases (id, name, status, description, purpose, legal_basis, visibility, proxy,
-		retention_until, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+		retention_until, created_by, created_at, updated_at, assignee_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		c.ID, c.Name, c.Status, c.Description, c.Purpose, c.LegalBasis, c.Visibility, c.Proxy, c.RetentionUntil,
-		c.CreatedBy, c.CreatedAt, c.UpdatedAt)
+		c.CreatedBy, c.CreatedAt, c.UpdatedAt, c.AssigneeID)
 	return err
 }
 
@@ -122,8 +129,8 @@ func (s *Store) UpdateCase(ctx context.Context, c *Case) error {
 	normalizeCase(c)
 	c.UpdatedAt = now()
 	return affected(s.db.ExecContext(ctx, `UPDATE cases SET name=?, status=?, description=?, purpose=?, legal_basis=?,
-		visibility=?, proxy=?, retention_until=?, updated_at=? WHERE id=?`,
-		c.Name, c.Status, c.Description, c.Purpose, c.LegalBasis, c.Visibility, c.Proxy, c.RetentionUntil, c.UpdatedAt, c.ID))
+		visibility=?, proxy=?, retention_until=?, updated_at=?, assignee_id=? WHERE id=?`,
+		c.Name, c.Status, c.Description, c.Purpose, c.LegalBasis, c.Visibility, c.Proxy, c.RetentionUntil, c.UpdatedAt, c.AssigneeID, c.ID))
 }
 
 // GetCase returns one case.

@@ -28,9 +28,14 @@ func (s *Server) handleListCases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	acc := actorFrom(r.Context()).Access
+	status, assignee := s.caseFilterFromQuery(r)
+	me := ""
+	if u := currentUser(r.Context()); u != nil {
+		me = u.ID
+	}
 	out := []store.Case{}
 	for _, c := range cases {
-		if acc.CanSeeCase(c.ID) {
+		if acc.CanSeeCase(c.ID) && caseMatches(c, status, assignee, me) {
 			out = append(out, c)
 		}
 	}
@@ -65,6 +70,10 @@ func (s *Server) handleCreateCase(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
+	if msg := s.assigneeError(r, c.AssigneeID); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
 	c.CreatedBy = ""
 	if u := currentUser(r.Context()); u != nil {
 		c.CreatedBy = u.ID
@@ -73,7 +82,12 @@ func (s *Server) handleCreateCase(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, c)
+	created, err := s.Store.GetCase(r.Context(), c.ID)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
 }
 
 func (s *Server) handleGetCase(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +139,12 @@ func (s *Server) handleUpdateCase(w http.ResponseWriter, r *http.Request) {
 	if msg := validateCase(&c); msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
 		return
+	}
+	if c.AssigneeID != existing.AssigneeID {
+		if msg := s.assigneeError(r, c.AssigneeID); msg != "" {
+			writeError(w, http.StatusBadRequest, msg)
+			return
+		}
 	}
 	// Only admins and the creator may change who can see a case.
 	if c.Visibility != existing.Visibility && !s.canManageCase(r, existing) {

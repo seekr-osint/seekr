@@ -5,11 +5,13 @@ import { Camera, FileDown, FileText, Lock, Pencil, Plus, Trash, X } from "lucide
 import { api, enc, errorMessage } from "../lib/api";
 import type { CaseDetail, CaseMember, PersonSummary, TimelineEntry, User } from "../lib/types";
 import { formatDate } from "../lib/format";
-import { Alert, Avatar, Badge, Button, Card, Empty, Loading, Tabs, useConfirm, useToast } from "../components/ui";
+import { Alert, Avatar, Badge, Button, Card, Empty, Field, Loading, Tabs, useConfirm, useToast } from "../components/ui";
 import { KV } from "../components/results";
 import { CaptureDialog, EvidenceList } from "../components/evidence";
 import { CaseDialog } from "./Cases";
 import { FilesPanel } from "../components/files";
+import { CaseTasks } from "../components/caseTasks";
+import { AssigneeField, statusLabel } from "./Cases";
 import { useInfo } from "../App";
 
 type TabId = "overview" | "people" | "timeline" | "evidence" | "files";
@@ -142,6 +144,12 @@ export default function CasePage() {
       />
       <div style={{ marginTop: 20 }}>
         {tab === "files" && <FilesPanel owner="case" id={c.id} canEdit={d.can_edit} />}
+        {tab === "overview" && (
+          <div className="stack" style={{ gap: 16 }}>
+            <CaseWorkflow caseId={c.id} status={c.status} assigneeId={c.assignee_id} assignee={c.assignee} canEdit={d.can_edit} />
+            <CaseTasks caseId={c.id} canEdit={d.can_edit} />
+          </div>
+        )}
         {tab === "overview" && (
           <div className="grid-2">
             <Card title="Scope">
@@ -445,3 +453,36 @@ function Timeline({ caseId, people, canEdit }: { caseId: string; people: PersonS
   );
 }
 
+
+/** Status and assignee of a case, changed here by the people working on it. */
+function CaseWorkflow({ caseId, status, assigneeId, assignee, canEdit }: { caseId: string; status: string; assigneeId: string; assignee: string; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const save = useMutation({
+    mutationFn: (body: Record<string, string>) => api.put(`/cases/${enc(caseId)}`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["case", caseId] });
+      qc.invalidateQueries({ queryKey: ["cases"] });
+      toast("Saved");
+    },
+    onError: (e) => toast(errorMessage(e), true),
+  });
+  return (
+    <Card title="Workflow">
+      {canEdit ? (
+        <div className="grid-2">
+          <Field label="Status">
+            <select className="select" value={status} onChange={(e) => save.mutate({ status: e.target.value })} disabled={save.isPending}>
+              <option value="open">Open</option>
+              <option value="on_hold">On hold: waiting for something</option>
+              <option value="closed">Closed</option>
+            </select>
+          </Field>
+          <AssigneeField value={assigneeId} onChange={(v) => save.mutate({ assignee_id: v })} />
+        </div>
+      ) : (
+        <KV rows={[["Status", statusLabel(status)], ["Assignee", assigneeId ? <strong>{assignee}</strong> : <span className="faint">nobody</span>]]} />
+      )}
+    </Card>
+  );
+}

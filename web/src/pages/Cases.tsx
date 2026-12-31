@@ -3,17 +3,40 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Briefcase, Lock, Plus } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
-import type { Case } from "../lib/types";
+import type { Case, UserName } from "../lib/types";
 import { formatDate, relativeTime } from "../lib/format";
 import { Alert, Badge, Button, Dialog, Empty, Field, Loading, Segmented, useToast } from "../components/ui";
 
-export function useCases() {
-  return useQuery({ queryKey: ["cases"], queryFn: () => api.get<Case[]>("/cases") });
+export function useCases(status = "", assignee = "") {
+  const q = new URLSearchParams();
+  if (status) q.set("status", status);
+  if (assignee) q.set("assignee", assignee);
+  const qs = q.toString();
+  return useQuery({ queryKey: ["cases", status, assignee], queryFn: () => api.get<Case[]>(`/cases${qs ? `?${qs}` : ""}`) });
+}
+
+export function useUserNames() {
+  return useQuery({ queryKey: ["user-names"], queryFn: () => api.get<UserName[]>("/users") });
+}
+
+const STATUS_FILTERS: { id: string; label: string }[] = [
+  { id: "active", label: "Active" },
+  { id: "open", label: "Open" },
+  { id: "on_hold", label: "On hold" },
+  { id: "closed", label: "Closed" },
+  { id: "", label: "All" },
+];
+
+export function statusLabel(s: string) {
+  return s === "on_hold" ? "on hold" : s;
 }
 
 export default function Cases() {
   const nav = useNavigate();
-  const cases = useCases();
+  const [status, setStatus] = useState("active");
+  const [assignee, setAssignee] = useState("");
+  const cases = useCases(status, assignee);
+  const users = useUserNames();
   const [creating, setCreating] = useState(false);
   return (
     <div className="page">
@@ -27,6 +50,25 @@ export default function Cases() {
             New case
           </Button>
         </div>
+      </div>
+      <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+        <select className="select" style={{ width: 160 }} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+          {STATUS_FILTERS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        <select className="select" style={{ width: 200 }} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Assignee">
+          <option value="">Anyone</option>
+          <option value="me">Assigned to me</option>
+          <option value="none">Unassigned</option>
+          {users.data?.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.username}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="card">
         {cases.isLoading ? (
@@ -49,6 +91,7 @@ export default function Cases() {
                 <tr>
                   <th>Case</th>
                   <th>Status</th>
+                  <th>Assignee</th>
                   <th style={{ textAlign: "right" }}>People</th>
                   <th style={{ textAlign: "right" }}>Captures</th>
                   <th>Retain until</th>
@@ -72,8 +115,9 @@ export default function Cases() {
                         {c.purpose && <div className="small muted truncate" style={{ maxWidth: 460 }}>{c.purpose}</div>}
                       </td>
                       <td>
-                        <Badge tone={c.status === "open" ? "success" : undefined}>{c.status}</Badge>
+                        <Badge tone={c.status === "open" ? "success" : c.status === "on_hold" ? "warning" : undefined}>{statusLabel(c.status)}</Badge>
                       </td>
+                      <td className="muted">{c.assignee || <span className="faint">—</span>}</td>
                       <td style={{ textAlign: "right" }}>{c.people_count}</td>
                       <td style={{ textAlign: "right" }}>{c.evidence_count}</td>
                       <td className="nowrap">{c.retention_until ? <span className={expired ? "danger-text" : ""}>{formatDate(c.retention_until)}</span> : <span className="faint">—</span>}</td>
@@ -132,11 +176,13 @@ export function CaseDialog({ initial, onClose, onSaved }: { initial?: Case; onCl
                 onChange={(v) => set("status", v)}
                 options={[
                   { id: "open", label: "Open" },
+                  { id: "on_hold", label: "On hold" },
                   { id: "closed", label: "Closed" },
                 ]}
               />
             </Field>
           )}
+          <AssigneeField value={c.assignee_id ?? ""} onChange={(v) => set("assignee_id", v)} />
         </div>
         <Field label="Description">
           <textarea className="textarea" rows={2} value={c.description} onChange={(e) => set("description", e.target.value)} />
@@ -169,5 +215,23 @@ export function CaseDialog({ initial, onClose, onSaved }: { initial?: Case; onCl
         </Field>
       </div>
     </Dialog>
+  );
+}
+
+/** Pick the user responsible for a case. Hidden when there are no accounts (authentication off). */
+export function AssigneeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const users = useUserNames();
+  if (!users.data || users.data.length === 0) return null;
+  return (
+    <Field label="Assignee" hint="The person responsible for this case.">
+      <select className="select" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Nobody</option>
+        {users.data.map((u) => (
+          <option key={u.id} value={u.id}>
+            {u.username}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }

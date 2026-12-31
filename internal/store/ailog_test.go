@@ -46,9 +46,10 @@ func TestMigrationMovesAINotes(t *testing.T) {
 	ai, human := Person{Name: "A", Notes: oldNotes}, Person{Name: "B", Notes: "  Only mine, ai: not a marker.\n"}
 	s.CreatePerson(ctx, &ai)
 	s.CreatePerson(ctx, &human)
-	// Back to the schema before the AI log (also drop everything added later,
-	// so the migrations that re-run below start from a faithful v6 state).
-	if _, err := s.DB().Exec(`DROP TABLE ai_log; DROP TABLE note_suggestions; DROP TABLE note_versions; ALTER TABLE media DROP COLUMN faces; ALTER TABLE media DROP COLUMN review; DROP TABLE IF EXISTS files; ALTER TABLE users DROP COLUMN totp_secret; ALTER TABLE users DROP COLUMN totp_enabled; ALTER TABLE users DROP COLUMN totp_recovery; ALTER TABLE users DROP COLUMN totp_last_step; PRAGMA user_version = 6`); err != nil {
+	// Back to the schema before the AI log. Everything added by later
+	// migrations is dropped here too, so the ones that re-run below start from
+	// a faithful v6 state. Keep this list in step with new migrations.
+	if _, err := s.DB().Exec(`DROP TABLE ai_log; DROP TABLE note_suggestions; DROP TABLE note_versions; ALTER TABLE media DROP COLUMN faces; ALTER TABLE media DROP COLUMN review; DROP TABLE IF EXISTS files; ALTER TABLE users DROP COLUMN totp_secret; ALTER TABLE users DROP COLUMN totp_enabled; ALTER TABLE users DROP COLUMN totp_recovery; ALTER TABLE users DROP COLUMN totp_last_step; DROP TABLE IF EXISTS case_tasks; ALTER TABLE cases DROP COLUMN assignee_id; PRAGMA user_version = 6`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

@@ -406,6 +406,22 @@ ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN totp_recovery TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0;
 `,
+	// v13: who a case is assigned to, and the tasks of a case.
+	`
+ALTER TABLE cases ADD COLUMN assignee_id TEXT NOT NULL DEFAULT '';
+CREATE TABLE case_tasks (
+	id          TEXT PRIMARY KEY,
+	case_id     TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+	title       TEXT NOT NULL,
+	assignee_id TEXT NOT NULL DEFAULT '',
+	due         TEXT NOT NULL DEFAULT '',
+	done        INTEGER NOT NULL DEFAULT 0,
+	done_at     TEXT NOT NULL DEFAULT '',
+	created_by  TEXT NOT NULL DEFAULT '',
+	created_at  TEXT NOT NULL
+);
+CREATE INDEX case_tasks_case ON case_tasks(case_id, done, created_at);
+`,
 }
 
 // dataMigrations run after the SQL of the migration with the same version,

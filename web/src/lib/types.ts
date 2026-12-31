@@ -386,7 +386,7 @@ export interface Mail extends MailSummary {
 export interface Case {
   id: string;
   name: string;
-  status: "open" | "closed";
+  status: "open" | "on_hold" | "closed";
   description: string;
   purpose: string;
   legal_basis: string;
@@ -398,6 +398,30 @@ export interface Case {
   updated_at: string;
   people_count: number;
   evidence_count: number;
+  /** The user responsible for the case ("" for nobody) and their name. */
+  assignee_id: string;
+  assignee: string;
+}
+
+export interface CaseTask {
+  id: string;
+  case_id: string;
+  title: string;
+  assignee_id: string;
+  assignee: string;
+  /** YYYY-MM-DD, or "". */
+  due: string;
+  done: boolean;
+  done_at: string;
+  created_by: string;
+  created_at: string;
+}
+
+/** A user as seen by everyone who can work on cases (no password data). */
+export interface UserName {
+  id: string;
+  username: string;
+  role: "admin" | "member";
 }
 
 export interface CaseMember {

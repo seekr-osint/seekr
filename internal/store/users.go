@@ -70,6 +70,9 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {
 
 // DeleteUser removes a user and their sessions.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
+	// Cases and tasks that were assigned to them become unassigned.
+	s.db.ExecContext(ctx, `UPDATE cases SET assignee_id='' WHERE assignee_id=?`, id)
+	s.db.ExecContext(ctx, `UPDATE case_tasks SET assignee_id='' WHERE assignee_id=?`, id)
 	return affected(s.db.ExecContext(ctx, `DELETE FROM users WHERE id=?`, id))
 }
 
