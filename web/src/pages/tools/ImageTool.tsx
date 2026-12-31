@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { Search, Upload } from "lucide-react";
+import { ScanFace, Search, Upload } from "lucide-react";
 import { api, errorMessage, mediaUrl } from "../../lib/api";
-import type { SimilarImage } from "../../lib/types";
+import type { FaceMatchResult, SimilarImage } from "../../lib/types";
 import { Alert, Button, Card, ExtLink } from "../../components/ui";
 import { KV } from "../../components/results";
 import { MiniMap } from "../../components/MiniMap";
@@ -34,6 +34,7 @@ export default function ImageTool() {
     fd.append("file", f);
     setFile(f);
     copies.reset();
+    faces.reset();
     run.mutate(fd);
   };
   const copies = useMutation({
@@ -43,13 +44,20 @@ export default function ImageTool() {
     if (!run.variables) return;
     copies.mutate(run.variables);
   };
+  const faces = useMutation({
+    mutationFn: (body: FormData | { url: string }) => api.post<FaceMatchResult>("/tools/face-match", body),
+  });
+  const matchFaces = () => {
+    if (!run.variables) return;
+    faces.mutate(run.variables);
+  };
   const r = run.data;
   const exif = r?.meta.exif ?? {};
   const gps = r?.meta.gps;
   return (
     <ToolPage
       title="Image analysis"
-      description="EXIF metadata and GPS position, matching images already in seekr, and reverse image search. Uploaded images are analyzed in memory and not stored."
+      description="EXIF metadata and GPS position, matching images (and faces) against people already in seekr, and reverse image search. Uploaded images are analyzed in memory and not stored."
     >
       <ToolForm
         value={value}
@@ -59,6 +67,7 @@ export default function ImageTool() {
           // bypassing seekr's proxy and revealing your IP to the image host.
           setFile(null);
           copies.reset();
+          faces.reset();
           run.mutate({ url: u });
         }}
         placeholder="Image URL"
@@ -125,6 +134,21 @@ export default function ImageTool() {
                 </div>
               )}
             </Card>
+            <Card title="Faces in your case">
+              <div className="stack-sm">
+                <div>
+                  <Button icon={<ScanFace />} loading={faces.isPending} onClick={matchFaces}>
+                    Match faces to people in your case
+                  </Button>
+                </div>
+                <p className="small muted">
+                  Detects faces in this picture and compares them only against pictures already stored on people in seekr. It never searches the web for a
+                  face and cannot identify a stranger.
+                </p>
+                {faces.isError && <Alert tone="danger">{errorMessage(faces.error)}</Alert>}
+                {faces.data && <FaceMatches r={faces.data} />}
+              </div>
+            </Card>
             <Card title="Reverse image search">
               <div className="stack-sm">
                 <div>
@@ -144,7 +168,8 @@ export default function ImageTool() {
                 </div>
                 <p className="small muted">
                   {value && !file ? "The links pass the image URL to each engine." : "For uploads, open an engine and upload the file there."} Face
-                  recognition engines are deliberately not included.
+                  recognition engines that identify strangers from the open web are deliberately not included; the face match above only compares against
+                  people already in your case.
                 </p>
               </div>
             </Card>
@@ -152,6 +177,35 @@ export default function ImageTool() {
         </div>
       )}
     </ToolPage>
+  );
+}
+
+function FaceMatches({ r }: { r: FaceMatchResult }) {
+  if (r.query_faces === 0) return <p className="small muted">No face detected in this picture.</p>;
+  return (
+    <div className="stack-sm">
+      <p className="small faint">
+        {r.query_faces} face{r.query_faces > 1 ? "s" : ""} detected.
+        {r.pending > 0 && ` ${r.pending} stored picture${r.pending > 1 ? "s" : ""} not scanned yet — run again to finish.`}
+      </p>
+      {r.matches.length === 0 ? (
+        <p className="small muted">No matching face among people already in seekr.</p>
+      ) : (
+        <>
+          {r.matches.map((m) => (
+            <Link key={m.media_id} to={`/people/${m.person_id}?tab=media`} className="row" style={{ gap: 8 }}>
+              <img src={mediaUrl(m.media_id)} alt="" style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 4 }} />
+              <span>
+                {m.person_name}
+                <br />
+                <span className="small faint">{m.distance === 0 ? "very close" : `distance ${m.distance} of 64`}</span>
+              </span>
+            </Link>
+          ))}
+          <p className="small faint">A possible same person, not a confirmed identity — a lead to verify, since this compares how a face is framed, not biometrics.</p>
+        </>
+      )}
+    </div>
   );
 }
 

@@ -722,6 +722,12 @@ func mcpTools() []mcpTool {
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.do(ctx, http.MethodPost, "/tools/reverse-image", map[string]any{"url": argStr(a, "url"), "media_id": argStr(a, "media_id")})
 			}},
+		{name: "face_match_case", title: "Match a face to the case", lookup: true,
+			description: "Detect faces in a picture (image URL or a picture stored on a person) and match them ONLY against the people already in this case, to see whether it is someone you already have. It does not search the web or identify strangers, and it is a heuristic over picture framing, not biometric recognition: every match is a lead to verify, never proof. A close match on a different source is a reason to look closer, not a confirmed identity.",
+			schema:      obj(nil, map[string]any{"url": str("Address of the image file"), "media_id": str("Or: ID of a picture stored on a person (from get_person)")}),
+			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
+				return m.do(ctx, http.MethodPost, "/tools/face-match", map[string]any{"url": argStr(a, "url"), "media_id": argStr(a, "media_id")})
+			}},
 		{name: "wayback_snapshots", title: "Wayback Machine", lookup: true, description: "Archived snapshots of a URL in the Internet Archive.",
 			schema: obj([]string{"url"}, map[string]any{"url": str("URL")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {

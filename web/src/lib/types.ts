@@ -522,6 +522,20 @@ export interface SimilarImage {
   distance: number;
 }
 
+export interface FaceMatch {
+  media_id: string;
+  person_id: string;
+  person_name: string;
+  distance: number;
+  query_face: number;
+}
+
+export interface FaceMatchResult {
+  query_faces: number;
+  matches: FaceMatch[];
+  pending: number;
+}
+
 export interface SiteList {
   id: string;
   name: string;

@@ -368,6 +368,10 @@ CREATE INDEX note_versions_person ON note_versions(person_id);
 INSERT INTO note_versions (id, person_id, notes, created_at)
 	SELECT lower(hex(randomblob(10))), id, notes, updated_at FROM people WHERE notes <> '';
 `,
+	// v9: per-image face descriptors, used to match a picture against the
+	// people already in a case. NULL means the image has not been scanned for
+	// faces yet; '[]' means it was scanned and none were found.
+	`ALTER TABLE media ADD COLUMN faces TEXT;`,
 }
 
 // dataMigrations run after the SQL of the migration with the same version,

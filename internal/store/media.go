@@ -115,6 +115,43 @@ func (s *Store) AllMediaHashes(ctx context.Context) ([]MediaHash, error) {
 	return out, rows.Err()
 }
 
+// SetMediaFaces stores the face descriptors of an image as JSON. Pass "[]"
+// to record that the image was scanned and no face was found; that is distinct
+// from the column being NULL, which means it has not been scanned yet.
+func (s *Store) SetMediaFaces(ctx context.Context, id, faces string) error {
+	return affected(s.db.ExecContext(ctx, `UPDATE media SET faces=? WHERE id=?`, faces, id))
+}
+
+// MediaFaceRow is a media id with its stored face descriptors.
+type MediaFaceRow struct {
+	ID       string
+	PersonID string
+	Faces    string // raw JSON array of descriptors; meaningful only if Scanned
+	Scanned  bool   // false when the image has not been scanned for faces yet
+}
+
+// AllMediaFaces returns every image's stored face descriptors. Rows that have
+// not been scanned yet come back with Scanned false so the caller can decide
+// whether to compute them.
+func (s *Store) AllMediaFaces(ctx context.Context) ([]MediaFaceRow, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, faces FROM media`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MediaFaceRow
+	for rows.Next() {
+		var r MediaFaceRow
+		var faces sql.NullString
+		if err := rows.Scan(&r.ID, &r.PersonID, &faces); err != nil {
+			return nil, err
+		}
+		r.Scanned, r.Faces = faces.Valid, faces.String
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // GeotaggedMedia returns images whose analysis found a GPS position.
 func (s *Store) GeotaggedMedia(ctx context.Context) ([]MediaInfo, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, person_id, mime, length(data), sha256, caption, source, created_at, meta, phash

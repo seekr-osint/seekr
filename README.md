@@ -55,7 +55,11 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 - **Image analysis**: EXIF metadata and GPS positions (shown on a map), perceptual hashes
   to find the same picture on other people, and reverse image search (links to the search
   engines, or copies on other pages through Google Cloud Vision with your own key). It finds
-  copies of the same picture, also cropped or edited ones.
+  copies of the same picture, also cropped or edited ones. A separate **face match** detects
+  faces in a picture and compares them only against the people already in your case, to flag
+  when a new picture may show someone you already have. It runs fully offline (no model files,
+  no external service), is a heuristic to verify rather than proof, and deliberately never
+  searches the open web for a face or identifies a stranger.
 - **Video analysis**: transcript, speakers, readable text and location clues of an Instagram
   reel, a TikTok, a YouTube video or an uploaded file ([below](#video-analysis)).
 
@@ -109,7 +113,7 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 | Sock puppet | Generates a consistent fake identity and saves it as a sock-puppet person |
 | Username permutations | Likely usernames and email addresses for a name, offline |
 | Breaches & leaks | Have I Been Pwned and Intelligence X (API keys) |
-| Image analysis | EXIF/GPS, similar images in the database, reverse image search |
+| Image analysis | EXIF/GPS, similar images and faces matched against people in the case, reverse image search |
 | Video analysis | Downloads a video or takes an upload; transcript, who says what, where it was filmed ([below](#video-analysis)) |
 | Company search | Legal entities from GLEIF, and OpenCorporates with a token |
 | Crypto wallet | Balance of a Bitcoin, Ethereum (incl. ERC-20 tokens), Litecoin or Dogecoin address, and the addresses it transacted with |

@@ -430,6 +430,7 @@ func (s *Server) routes(r chi.Router) {
 		r.Get("/leaks", s.handleToolLeaks)
 		r.Post("/image", s.handleToolImage)
 		r.Post("/reverse-image", s.handleToolReverseImage)
+		r.Post("/face-match", s.handleToolFaceMatch)
 		r.Get("/video", s.handleVideoStatus)
 		r.Post("/video", s.handleToolVideo)
 		r.Post("/document", s.handleToolDocument)
