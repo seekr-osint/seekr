@@ -34,6 +34,37 @@ func TestUnexpectedStatusIsNotMissing(t *testing.T) {
 	}
 }
 
+// Answers the real sites gave, in short.
+func TestBuiltinServicesReadAnswers(t *testing.T) {
+	reg, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]*Service{}
+	for _, s := range reg.Services() {
+		byName[s.Name] = s
+	}
+	for _, c := range []struct {
+		service string
+		code    int
+		body    string
+		found   bool
+		err     string
+	}{
+		{"Docker Hub", 200, `{"id":"51876f1a","username":"jess"}`, true, ""},
+		{"Docker Hub", 200, `{"id":"d028386a","orgname":"bitnami"}`, true, ""}, // organizations have no username
+		{"Docker Hub", 404, `{"errinfo":{"username":"x"},"message":"User not found"}`, false, ""},
+		{"Instagram", 200, `{"data":{"user":{"username":"instagram"}}}`, true, ""},
+		{"Instagram", 404, `<title> Page Not Found &bull; Instagram </title>`, false, "asks for a login"},
+		{"Last.fm", 406, `<title>Last.fm - Rate Limited</title>`, false, "rate limited"},
+	} {
+		found, err := byName[c.service].evaluate(&httpx.Response{StatusCode: c.code, Body: []byte(c.body)}, "x")
+		if found != c.found || (err == nil) != (c.err == "") || (err != nil && !strings.Contains(err.Error(), c.err)) {
+			t.Errorf("%s %d %s: found=%t err=%v", c.service, c.code, c.body, found, err)
+		}
+	}
+}
+
 func TestBuiltinServicesCompile(t *testing.T) {
 	r, err := Builtin()
 	if err != nil {
