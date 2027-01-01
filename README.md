@@ -123,7 +123,7 @@ guardrails: everything the AI adds is marked as a suggestion for you to review.
 | Image analysis | EXIF/GPS, similar images and faces matched against people in the case, reverse image search |
 | Video analysis | Downloads a video or takes an upload; transcript, who says what, where it was filmed ([below](#video-analysis)) |
 | Company search | Legal entities from GLEIF, and OpenCorporates with a token |
-| Crypto wallet | Balance of a Bitcoin, Ethereum (incl. ERC-20 tokens), Litecoin or Dogecoin address, and the addresses it transacted with |
+| Crypto wallet | Balance of a Bitcoin, Ethereum (incl. ERC-20 tokens), Litecoin, Dogecoin or Nano address, and the addresses it transacted with |
 | Document metadata | Authors, last editors, comment authors, software and dates in PDF, Word, Excel, PowerPoint and OpenDocument files |
 | Code & paste search | An email, username, domain or phone number in public code (GitHub with a token, grep.app) and Pastebin dumps (psbdmp) |
 | Social connections | Followers, following and mutuals of a Mastodon, Bluesky or GitHub account, and which of them belong to people in seekr |

@@ -24,6 +24,7 @@ type CryptoResult struct {
 	TotalReceived float64           `json:"total_received"`
 	TotalSent     float64           `json:"total_sent"`
 	Transactions  int               `json:"transactions"`
+	Receivable    float64           `json:"receivable,omitempty"` // Nano: sent to the account, not yet received
 	Unit          string            `json:"unit"`
 	Explorers     map[string]string `json:"explorers"`
 	Error         string            `json:"error,omitempty"`
@@ -50,6 +51,8 @@ func DetectChain(addr string) string {
 		return "doge"
 	case xmrRe.MatchString(addr):
 		return "xmr"
+	case isNanoAddress(addr):
+		return "xno"
 	}
 	return ""
 }
@@ -77,8 +80,15 @@ func Crypto(ctx context.Context, hc *httpx.Client, addr string) (CryptoResult, e
 		res.Unit = "XMR"
 		res.Error = "Monero balances are private and cannot be looked up"
 		return res, nil
+	case "xno":
+		res.Unit = "XNO"
+		res.Explorers["Nanexplorer"] = "https://nanexplorer.com/nano/account/" + addr
+		if err := nanoAccount(ctx, hc, &res); err != nil {
+			res.Error = err.Error()
+		}
+		return res, nil
 	default:
-		return res, fmt.Errorf("unrecognized address; supported: Bitcoin, Ethereum, Litecoin, Dogecoin")
+		return res, fmt.Errorf("unrecognized address; supported: Bitcoin, Ethereum, Litecoin, Dogecoin, Nano")
 	}
 	var bc struct {
 		Balance       json.Number `json:"final_balance"`

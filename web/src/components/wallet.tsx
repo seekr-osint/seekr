@@ -13,6 +13,8 @@ export interface CryptoResult {
   total_received: number;
   total_sent: number;
   transactions: number;
+  /** Nano only: sent to the account but not yet received. */
+  receivable?: number;
   unit: string;
   explorers: Record<string, string>;
   error?: string;
@@ -56,7 +58,25 @@ const EXPLORER: Record<string, string> = {
   ltc: "https://litecoinspace.org/address/",
   eth: "https://etherscan.io/address/",
   doge: "https://blockchair.com/dogecoin/address/",
+  xno: "https://nanexplorer.com/nano/account/",
 };
+
+function walletRows(r: CryptoResult): [string, string][] {
+  if (r.chain === "xno") {
+    // A Nano node keeps no running totals; receivable is what waits to be received.
+    return [
+      ["Balance", `${r.balance} ${r.unit}`],
+      ["Receivable", `${r.receivable ?? 0} ${r.unit}`],
+      ["Blocks", String(r.transactions)],
+    ];
+  }
+  return [
+    ["Balance", `${r.balance} ${r.unit}`],
+    ["Received", `${r.total_received} ${r.unit}`],
+    ["Sent", `${r.total_sent} ${r.unit}`],
+    ["Transactions", String(r.transactions)],
+  ];
+}
 
 export function WalletSummary({ r }: { r: CryptoResult }) {
   return (
@@ -68,14 +88,7 @@ export function WalletSummary({ r }: { r: CryptoResult }) {
       {r.error ? (
         <Alert tone="warning">{r.error}</Alert>
       ) : (
-        <KV
-          rows={[
-            ["Balance", `${r.balance} ${r.unit}`],
-            ["Received", `${r.total_received} ${r.unit}`],
-            ["Sent", `${r.total_sent} ${r.unit}`],
-            ["Transactions", String(r.transactions)],
-          ]}
-        />
+        <KV rows={walletRows(r)} />
       )}
       <div className="row wrap small">
         <span className="muted">Explorers:</span>

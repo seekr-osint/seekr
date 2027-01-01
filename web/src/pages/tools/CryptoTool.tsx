@@ -21,7 +21,7 @@ export default function CryptoTool() {
   return (
     <ToolPage
       title="Crypto wallet"
-      description="Balance and activity of a Bitcoin, Ethereum, Litecoin or Dogecoin address, and who it transacted with, from public blockchain explorers."
+      description="Balance and activity of a Bitcoin, Ethereum, Litecoin, Dogecoin or Nano address, and who it transacted with, from public blockchain explorers."
     >
       <ToolForm
         value={value}
@@ -30,7 +30,7 @@ export default function CryptoTool() {
           setShowFlows(false);
           setInput(v);
         }}
-        placeholder="bc1… / 0x… / L… / D…"
+        placeholder="bc1… / 0x… / L… / D… / nano_…"
         loading={q.isFetching}
       />
       <ToolResult q={q}>

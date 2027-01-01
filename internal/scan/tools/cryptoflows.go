@@ -143,8 +143,10 @@ func FetchWalletFlows(ctx context.Context, hc *httpx.Client, addr string) (*Wall
 		return ethFlows(ctx, hc, addr)
 	case "xmr":
 		return nil, fmt.Errorf("Monero transactions are private")
+	case "xno":
+		return nanoFlows(ctx, hc, addr)
 	}
-	return nil, fmt.Errorf("unrecognized address; supported: Bitcoin, Ethereum, Litecoin, Dogecoin")
+	return nil, fmt.Errorf("unrecognized address; supported: Bitcoin, Ethereum, Litecoin, Dogecoin, Nano")
 }
 
 // --- Bitcoin and Litecoin (Esplora API) ---------------------------------------------

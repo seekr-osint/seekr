@@ -800,13 +800,13 @@ func mcpTools() []mcpTool {
 				return m.get(ctx, "/tools/permutations?"+q.Encode())
 			}},
 		{name: "crypto_address", title: "Crypto address", lookup: true,
-			description: "Chain, balance and transaction count of a Bitcoin, Ethereum, Litecoin or Dogecoin address.",
+			description: "Chain, balance and transaction count of a Bitcoin, Ethereum, Litecoin, Dogecoin or Nano address.",
 			schema:      obj([]string{"address"}, map[string]any{"address": str("Wallet address")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.get(ctx, "/tools/crypto/"+pe(argStr(a, "address")))
 			}},
 		{name: "crypto_transactions", title: "Crypto transactions", lookup: true,
-			description: "Counterparties of a Bitcoin, Ethereum, Litecoin or Dogecoin address from its recent transactions: who it sent to and received from, with amounts and dates. Large batch transactions (exchanges, CoinJoins) are skipped.",
+			description: "Counterparties of a Bitcoin, Ethereum, Litecoin, Dogecoin or Nano address from its recent transactions: who it sent to and received from, with amounts and dates. Large batch transactions (exchanges, CoinJoins) are skipped.",
 			schema:      obj([]string{"address"}, map[string]any{"address": str("Wallet address")}),
 			run: func(ctx context.Context, m *mcpSession, a map[string]any) (any, error) {
 				return m.get(ctx, "/tools/crypto/"+pe(argStr(a, "address"))+"/flows")
