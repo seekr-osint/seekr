@@ -375,6 +375,17 @@ export const Automation = withSettings("Automation limits", (s) => (
   </div>
 ));
 
+export const Metrics = withSettings("Metrics", (s) => (
+  <div className="stack">
+    <p className="muted small">
+      <code>/metrics</code> serves Prometheus metrics to admins. With a token, a scraper can read them too, and nothing else in seekr.
+    </p>
+    <Field label="Metrics token" hint="Any long random value. The scraper sends it as Authorization: Bearer <token>.">
+      <SecretInput k="metrics_token" s={s} />
+    </Field>
+  </div>
+));
+
 export function Tokens({ info }: { info: Info }) {
   const qc = useQueryClient();
   const toast = useToast();

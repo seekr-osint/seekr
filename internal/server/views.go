@@ -243,6 +243,8 @@ var settingKeys = map[string]bool{
 	// web search engines
 	"searxng_url": true, "brave_search_key": true, "google_search_key": true, "google_search_cx": true,
 	"brave_search_limit": true, "brave_search_period": true, "google_search_limit": true, "google_search_period": true,
+	// bearer token of a Prometheus scraper for /metrics
+	"metrics_token": true,
 	// automation limits
 	"mcp_lookups_per_minute": true, "transform_max_depth": true, "transform_max_lookups": true,
 	// site lists
@@ -254,7 +256,7 @@ var secretSettings = map[string]bool{
 	"github_token": true, "smtp_password": true, "hibp_key": true, "hunter_key": true,
 	"shodan_key": true, "censys_secret": true, "intelx_key": true, "opencorporates_token": true,
 	"webhook_url": true, "brave_search_key": true, "ai_api_key": true, "google_search_key": true,
-	"ai_transcribe_key": true, "vision_search_key": true,
+	"ai_transcribe_key": true, "vision_search_key": true, "metrics_token": true,
 }
 
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
