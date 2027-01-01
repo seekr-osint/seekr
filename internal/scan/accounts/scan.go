@@ -47,6 +47,9 @@ type Scanner struct {
 	// Observe, when set, is called with every result (e.g. to track
 	// service health).
 	Observe func(Result)
+
+	// onResponse, when set, sees the raw answers (for the live tests).
+	onResponse func(*httpx.Response)
 }
 
 // Scan checks username against all given services concurrently. Results
@@ -143,6 +146,9 @@ func (sc *Scanner) check(ctx context.Context, s *Service, username string) Resul
 	if err != nil {
 		return fail(simplifyErr(err))
 	}
+	if sc.onResponse != nil {
+		sc.onResponse(resp)
+	}
 	found, err := s.evaluateURL(resp, username, checkURL)
 	if err != nil {
 		return fail(err)
@@ -186,6 +192,25 @@ func simplifyErr(err error) error {
 	return err
 }
 
+// browserChecks occur in pages that sites show instead of the real answer to
+// test for a browser. They can come with HTTP 200, for any username.
+var browserChecks = []string{
+	"<title>Client Challenge</title>",
+	"media-src 'self' data:; object-src 'none'; style-src 'self' 'sha256-", // the same page, by its content policy
+}
+
+// meansNotFound reports whether a status code plausibly says that an account
+// does not exist. Some APIs answer 400 or 422 for unknown names, and some sites
+// redirect. Anything else (a login wall, a bot check) says nothing about the
+// account, so it must not be reported as missing.
+func meansNotFound(code int) bool {
+	switch code {
+	case http.StatusBadRequest, http.StatusNotFound, http.StatusGone, http.StatusUnprocessableEntity:
+		return true
+	}
+	return code >= 300 && code < 400
+}
+
 func (s *Service) evaluate(resp *httpx.Response, username string) (bool, error) {
 	return s.evaluateURL(resp, username, "")
 }
@@ -196,10 +221,17 @@ func (s *Service) evaluateURL(resp *httpx.Response, username, requested string) 
 			return false, fmt.Errorf("%s", msg)
 		}
 	}
+	for _, pat := range browserChecks {
+		if bytes.Contains(resp.Body, []byte(pat)) {
+			return false, fmt.Errorf("blocked: the site asks for a browser check; open the profile in your browser")
+		}
+	}
 	if !slices.Contains(s.Exists.Status, resp.StatusCode) {
 		switch resp.StatusCode {
 		case 429:
 			return false, fmt.Errorf("rate limited (HTTP 429)")
+		case 401:
+			return false, fmt.Errorf("login required (HTTP 401)")
 		case 403, 999:
 			// Only an error when 403 is not a plausible "not found" answer.
 			if !slices.Contains(s.Exists.Status, 404) {
@@ -208,6 +240,9 @@ func (s *Service) evaluateURL(resp *httpx.Response, username, requested string) 
 		}
 		if resp.StatusCode >= 500 {
 			return false, fmt.Errorf("server error (HTTP %d)", resp.StatusCode)
+		}
+		if !meansNotFound(resp.StatusCode) {
+			return false, fmt.Errorf("unexpected answer (HTTP %d)", resp.StatusCode)
 		}
 		return false, nil
 	}

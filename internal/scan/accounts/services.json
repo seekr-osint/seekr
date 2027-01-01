@@ -53,7 +53,7 @@
     "category": "development",
     "url": "https://hub.docker.com/u/{{pathesc .Username}}",
     "check_url": "https://hub.docker.com/v2/users/{{pathesc .Username}}/",
-    "exists": {"json_path": "username"},
+    "exists": {"json_path": "id"},
     "info": {
       "display_name": "json:full_name", "avatar": "json:gravatar_url",
       "fields": {"location": "json:location", "company": "json:company", "created": "json:date_joined", "website": "json:profile_url"}
@@ -181,6 +181,7 @@
     "check_url": "https://i.instagram.com/api/v1/users/web_profile_info/?username={{urlquery .Username}}",
     "headers": {"X-IG-App-ID": "936619743392459"},
     "username_regex": "^[A-Za-z0-9_.]{1,30}$",
+    "errors": {"Page Not Found &bull; Instagram": "blocked: Instagram asks for a login; open the profile in your browser"},
     "exists": {"json_path": "data.user.username"},
     "info": {
       "display_name": "json:data.user.full_name", "bio": "json:data.user.biography",
@@ -229,7 +230,7 @@
     "url": "https://vimeo.com/{{pathesc .Username}}",
     "exists": {"status": [200]},
     "info": {"display_name": "meta:og:title", "bio": "meta:og:description", "avatar": "meta:og:image"},
-    "test": "staff"
+    "test": "shortoftheweek"
   },
   {
     "name": "Odysee",
@@ -281,6 +282,7 @@
     "name": "Last.fm",
     "category": "music",
     "url": "https://www.last.fm/user/{{pathesc .Username}}",
+    "errors": {"<title>Last.fm - Rate Limited</title>": "rate limited by Last.fm"},
     "exists": {"status": [200]},
     "info": {"display_name": "meta:og:title", "avatar": "meta:og:image"},
     "test": "rj"
@@ -347,7 +349,7 @@
     "exists": {"json_path": "data.id"},
     "info": {"display_name": "json:data.names.international", "avatar": "json:data.assets.image.uri",
       "fields": {"created": "json:data.signup", "country": "json:data.location.country.names.international"}},
-    "test": "cobaltdragon"
+    "test": "Pac"
   },
   {
     "name": "Duolingo",

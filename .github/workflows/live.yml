@@ -2,7 +2,8 @@ name: Live service checks
 
 # Account detection depends on third-party sites that change without notice.
 # This runs every built-in service definition against the real site each
-# night and keeps one issue open while checks fail.
+# night and keeps one issue open while checks fail. Runs on other branches only
+# write a summary.
 
 on:
   schedule:
@@ -27,7 +28,16 @@ jobs:
         run: |
           set -o pipefail
           go test -tags live -run TestLive -v ./internal/scan/accounts/ 2>&1 | tee live.log
-      - name: Summarize failures
+      - name: Summarize
+        run: |
+          {
+            if [ "${{ steps.live.outcome }}" = success ]; then echo "All definitions work."; else echo "Some definitions are broken."; fi
+            echo
+            echo '```'
+            grep -E 'BROKEN|UNAVAILABLE| answered HTTP ' live.log | sed 's/^ *live_test.go:[0-9]*: //' || echo "Every site answered."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Describe failures
         if: steps.live.outcome == 'failure'
         run: |
           {
@@ -36,13 +46,19 @@ jobs:
             echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             echo
             echo '```'
-            grep -E -- '--- FAIL|live_test.go' live.log | head -n 80
+            grep -E -- '--- FAIL|BROKEN| answered HTTP ' live.log | sed 's/^ *live_test.go:[0-9]*: //' | head -n 80
+            echo '```'
+            echo
+            echo "Not checked, because the site blocked the request or did not answer:"
+            echo
+            echo '```'
+            grep UNAVAILABLE live.log | sed 's/^ *live_test.go:[0-9]*: //' || echo none
             echo '```'
             echo
             echo "Fix the entries in internal/scan/accounts/services.json (or remove the \`test\` username if the account was deleted)."
           } > body.md
       - name: Open or update issue
-        if: steps.live.outcome == 'failure'
+        if: steps.live.outcome == 'failure' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -54,7 +70,7 @@ jobs:
             gh issue create --title "$title" --body-file body.md --label services || gh issue create --title "$title" --body-file body.md
           fi
       - name: Close issue when green
-        if: steps.live.outcome == 'success'
+        if: steps.live.outcome == 'success' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

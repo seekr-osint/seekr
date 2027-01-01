@@ -12,6 +12,61 @@ import (
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
 )
 
+// missingUser is a name no service should know. It has to be valid on all of
+// them (Snapchat allows at most 15 characters), or the check is skipped.
+const missingUser = "zq8xkv3nonex77"
+
+func TestUnexpectedStatusIsNotMissing(t *testing.T) {
+	for code, want := range map[int]string{
+		200: StatusFound, 202: StatusError, 302: StatusNotFound, 400: StatusNotFound, 401: StatusError, 403: StatusError,
+		404: StatusNotFound, 406: StatusError, 410: StatusNotFound, 422: StatusNotFound, 429: StatusError, 451: StatusError,
+		503: StatusError, 999: StatusError,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+		reg, err := Parse([]byte(`[{"name":"S","url":"`+srv.URL+`/{{.Username}}"}]`), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := newScanner(t).Check(context.Background(), reg.Services()[0], "alice"); r.Status != want {
+			t.Errorf("HTTP %d: %s %s, want %s", code, r.Status, r.Error, want)
+		}
+		srv.Close()
+	}
+}
+
+// Answers the real sites gave, in short.
+func TestBuiltinServicesReadAnswers(t *testing.T) {
+	reg, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]*Service{}
+	for _, s := range reg.Services() {
+		byName[s.Name] = s
+	}
+	for _, c := range []struct {
+		service string
+		code    int
+		body    string
+		found   bool
+		err     string
+	}{
+		{"Docker Hub", 200, `{"id":"51876f1a","username":"jess"}`, true, ""},
+		{"Docker Hub", 200, `{"id":"d028386a","orgname":"bitnami"}`, true, ""}, // organizations have no username
+		{"Docker Hub", 404, `{"errinfo":{"username":"x"},"message":"User not found"}`, false, ""},
+		{"Instagram", 200, `{"data":{"user":{"username":"instagram"}}}`, true, ""},
+		{"Instagram", 404, `<title> Page Not Found &bull; Instagram </title>`, false, "asks for a login"},
+		{"Last.fm", 200, `<!doctype html><html lang="en"><head><title>RJ</title></head></html>`, true, ""},
+		{"Last.fm", 200, `<!doctype html> <html lang="en"> <head> <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' data:; object-src 'none'; style-src 'self' 'sha256-o4vzfmmUENEg4chMjjRP9EuW9ucGnGIGVdbl8d0SHQQ='; script-src 'self'">`, false, "browser check"},
+		{"Last.fm", 406, `<title>Last.fm - Rate Limited</title>`, false, "rate limited"},
+	} {
+		found, err := byName[c.service].evaluate(&httpx.Response{StatusCode: c.code, Body: []byte(c.body)}, "x")
+		if found != c.found || (err == nil) != (c.err == "") || (err != nil && !strings.Contains(err.Error(), c.err)) {
+			t.Errorf("%s %d %s: found=%t err=%v", c.service, c.code, c.body, found, err)
+		}
+	}
+}
+
 func TestBuiltinServicesCompile(t *testing.T) {
 	r, err := Builtin()
 	if err != nil {
@@ -26,6 +81,9 @@ func TestBuiltinServicesCompile(t *testing.T) {
 		}
 		if !s.Accepts(s.Test) {
 			t.Errorf("%s: test username %q rejected by username_regex", s.Name, s.Test)
+		}
+		if !s.Accepts(missingUser) {
+			t.Errorf("%s: %q rejected by username_regex, so the live test cannot check a missing user", s.Name, missingUser)
 		}
 		if u := s.ProfileURL("someone"); !strings.HasPrefix(u, "https://") {
 			t.Errorf("%s: profile URL %q is not https", s.Name, u)
