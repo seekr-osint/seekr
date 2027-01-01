@@ -12,6 +12,28 @@ import (
 	"github.com/seekr-osint/seekr/internal/scan/httpx"
 )
 
+// missingUser is a name no service should know. It has to be valid on all of
+// them (Snapchat allows at most 15 characters), or the check is skipped.
+const missingUser = "zq8xkv3nonex77"
+
+func TestUnexpectedStatusIsNotMissing(t *testing.T) {
+	for code, want := range map[int]string{
+		200: StatusFound, 202: StatusError, 302: StatusNotFound, 400: StatusNotFound, 401: StatusError, 403: StatusError,
+		404: StatusNotFound, 406: StatusError, 410: StatusNotFound, 422: StatusNotFound, 429: StatusError, 451: StatusError,
+		503: StatusError, 999: StatusError,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+		reg, err := Parse([]byte(`[{"name":"S","url":"`+srv.URL+`/{{.Username}}"}]`), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := newScanner(t).Check(context.Background(), reg.Services()[0], "alice"); r.Status != want {
+			t.Errorf("HTTP %d: %s %s, want %s", code, r.Status, r.Error, want)
+		}
+		srv.Close()
+	}
+}
+
 func TestBuiltinServicesCompile(t *testing.T) {
 	r, err := Builtin()
 	if err != nil {
@@ -26,6 +48,9 @@ func TestBuiltinServicesCompile(t *testing.T) {
 		}
 		if !s.Accepts(s.Test) {
 			t.Errorf("%s: test username %q rejected by username_regex", s.Name, s.Test)
+		}
+		if !s.Accepts(missingUser) {
+			t.Errorf("%s: %q rejected by username_regex, so the live test cannot check a missing user", s.Name, missingUser)
 		}
 		if u := s.ProfileURL("someone"); !strings.HasPrefix(u, "https://") {
 			t.Errorf("%s: profile URL %q is not https", s.Name, u)
