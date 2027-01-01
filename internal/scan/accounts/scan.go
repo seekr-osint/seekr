@@ -192,6 +192,13 @@ func simplifyErr(err error) error {
 	return err
 }
 
+// browserChecks occur in pages that sites show instead of the real answer to
+// test for a browser. They can come with HTTP 200, for any username.
+var browserChecks = []string{
+	"<title>Client Challenge</title>",
+	"media-src 'self' data:; object-src 'none'; style-src 'self' 'sha256-", // the same page, by its content policy
+}
+
 // meansNotFound reports whether a status code plausibly says that an account
 // does not exist. Some APIs answer 400 or 422 for unknown names, and some sites
 // redirect. Anything else (a login wall, a bot check) says nothing about the
@@ -212,6 +219,11 @@ func (s *Service) evaluateURL(resp *httpx.Response, username, requested string) 
 	for pat, msg := range s.Errors {
 		if pat != "" && bytes.Contains(resp.Body, []byte(pat)) {
 			return false, fmt.Errorf("%s", msg)
+		}
+	}
+	for _, pat := range browserChecks {
+		if bytes.Contains(resp.Body, []byte(pat)) {
+			return false, fmt.Errorf("blocked: the site asks for a browser check; open the profile in your browser")
 		}
 	}
 	if !slices.Contains(s.Exists.Status, resp.StatusCode) {

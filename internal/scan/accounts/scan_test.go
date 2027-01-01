@@ -56,6 +56,8 @@ func TestBuiltinServicesReadAnswers(t *testing.T) {
 		{"Docker Hub", 404, `{"errinfo":{"username":"x"},"message":"User not found"}`, false, ""},
 		{"Instagram", 200, `{"data":{"user":{"username":"instagram"}}}`, true, ""},
 		{"Instagram", 404, `<title> Page Not Found &bull; Instagram </title>`, false, "asks for a login"},
+		{"Last.fm", 200, `<!doctype html><html lang="en"><head><title>RJ</title></head></html>`, true, ""},
+		{"Last.fm", 200, `<!doctype html> <html lang="en"> <head> <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' data:; object-src 'none'; style-src 'self' 'sha256-o4vzfmmUENEg4chMjjRP9EuW9ucGnGIGVdbl8d0SHQQ='; script-src 'self'">`, false, "browser check"},
 		{"Last.fm", 406, `<title>Last.fm - Rate Limited</title>`, false, "rate limited"},
 	} {
 		found, err := byName[c.service].evaluate(&httpx.Response{StatusCode: c.code, Body: []byte(c.body)}, "x")
