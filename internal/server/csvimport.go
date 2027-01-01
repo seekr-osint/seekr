@@ -330,14 +330,15 @@ func (s *Server) handleCSVImport(w http.ResponseWriter, r *http.Request) {
 }
 
 // findPersonByName returns the id of a person with exactly this name (case
-// insensitive), or "".
+// insensitive) whom the current user can see, or "".
 func (s *Server) findPersonByName(ctx context.Context, name string) (string, error) {
 	list, err := s.Store.ListPeople(ctx, store.PeopleFilter{Query: name})
 	if err != nil {
 		return "", err
 	}
+	acc := actorFrom(ctx).Access
 	for _, p := range list {
-		if strings.EqualFold(strings.TrimSpace(p.Name), name) {
+		if acc.CanSeePerson(p.ID) && strings.EqualFold(strings.TrimSpace(p.Name), name) {
 			return p.ID, nil
 		}
 	}

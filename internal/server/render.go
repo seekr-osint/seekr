@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -93,13 +94,19 @@ func (s *Server) renderPage(ctx context.Context, target string, o renderOptions)
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.ExecPath(bin), chromedp.NoSandbox, chromedp.UserDataDir(dir),
 		chromedp.Flag("disable-dev-shm-usage", true), chromedp.WindowSize(1366, 2400))
-	opts = append(opts, renderFlags...)
 	proxy := o.Proxy
 	if proxy == "" {
 		proxy = s.Config.Scan.Proxy
 	}
 	if proxy != "" {
 		opts = append(opts, chromedp.ProxyServer(strings.Replace(proxy, "socks5h://", "socks5://", 1)))
+	} else if !o.AllowPrivate && !envProxy(target) {
+		addr, stop, err := startPublicProxy()
+		if err != nil {
+			return nil, err
+		}
+		defer stop()
+		opts = append(opts, chromedp.ProxyServer("http://"+addr), chromedp.Flag("proxy-bypass-list", "<-loopback>"))
 	}
 	if ua := firstNonEmpty(o.UserAgent, s.Config.Scan.UserAgent); ua != "" {
 		opts = append(opts, chromedp.UserAgent(ua))
@@ -231,6 +238,17 @@ func (s *Server) renderPage(ctx context.Context, target string, o renderOptions)
 	return out, nil
 }
 
+// envProxy reports whether the environment (HTTPS_PROXY …) sets a proxy for
+// target; the browser then uses it too.
+func envProxy(target string) bool {
+	u, err := url.Parse(target)
+	if err != nil {
+		return false
+	}
+	p, err := http.ProxyFromEnvironment(&http.Request{URL: u})
+	return err == nil && p != nil
+}
+
 func sleep(ctx context.Context, d time.Duration) {
 	select {
 	case <-time.After(d):
@@ -240,9 +258,6 @@ func sleep(ctx context.Context, d time.Duration) {
 
 // renderHostCheck decides which hosts the browser may load; tests replace it.
 var renderHostCheck = publicHost
-
-// renderFlags are extra browser options; tests use them to map host names.
-var renderFlags []chromedp.ExecAllocatorOption
 
 // hostCache remembers which hosts publicHost allowed during one page load.
 type hostCache struct {

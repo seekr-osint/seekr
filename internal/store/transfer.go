@@ -90,6 +90,12 @@ type ImportResult struct {
 // Import loads a seekr export or a legacy (pre-rewrite) seekr database
 // export. Records whose ID already exists are skipped.
 func (s *Store) Import(ctx context.Context, raw []byte) (ImportResult, error) {
+	return s.ImportAs(ctx, raw, nil)
+}
+
+// ImportAs is Import for a user with the given access: relations and
+// memberships of existing people they cannot see are left out.
+func (s *Store) ImportAs(ctx context.Context, raw []byte, acc *Access) (ImportResult, error) {
 	var probe struct {
 		Format string `json:"format"`
 	}
@@ -106,10 +112,10 @@ func (s *Store) Import(ctx context.Context, raw []byte) (ImportResult, error) {
 			return ImportResult{}, err
 		}
 	}
-	return s.importDump(ctx, d)
+	return s.importDump(ctx, d, acc)
 }
 
-func (s *Store) importDump(ctx context.Context, d Dump) (ImportResult, error) {
+func (s *Store) importDump(ctx context.Context, d Dump, acc *Access) (ImportResult, error) {
 	var res ImportResult
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -121,6 +127,8 @@ func (s *Store) importDump(ctx context.Context, d Dump) (ImportResult, error) {
 		var x int
 		return tx.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id=?`, id).Scan(&x) == nil
 	}
+	// usable reports whether relations and memberships may refer to a person.
+	usable := func(id string) bool { return acc.CanSeePerson(id) && exists("people", id) }
 	imported := map[string]bool{}
 	for i := range d.People {
 		p := d.People[i]
@@ -192,6 +200,13 @@ func (s *Store) importDump(ctx context.Context, d Dump) (ImportResult, error) {
 			return res, err
 		}
 	}
+	// A profile picture must be an image of the same person.
+	for id := range imported {
+		if _, err := tx.ExecContext(ctx, `UPDATE people SET avatar_id='' WHERE id=? AND avatar_id<>''
+			AND NOT EXISTS (SELECT 1 FROM media WHERE media.id=people.avatar_id AND media.person_id=people.id)`, id); err != nil {
+			return res, err
+		}
+	}
 	for i := range d.Organizations {
 		o := d.Organizations[i]
 		if o.ID != "" && exists("organizations", o.ID) {
@@ -204,7 +219,7 @@ func (s *Store) importDump(ctx context.Context, d Dump) (ImportResult, error) {
 	}
 	for i := range d.Relations {
 		r := d.Relations[i]
-		if (!imported[r.PersonID] && !imported[r.OtherID]) || !exists("people", r.PersonID) || !exists("people", r.OtherID) {
+		if (!imported[r.PersonID] && !imported[r.OtherID]) || !usable(r.PersonID) || !usable(r.OtherID) {
 			continue
 		}
 		r.ID = orNewID(r.ID)
@@ -217,7 +232,7 @@ func (s *Store) importDump(ctx context.Context, d Dump) (ImportResult, error) {
 	}
 	for i := range d.Memberships {
 		m := d.Memberships[i]
-		if !exists("people", m.PersonID) || !exists("organizations", m.OrgID) {
+		if !usable(m.PersonID) || !exists("organizations", m.OrgID) {
 			continue
 		}
 		m.ID = orNewID(m.ID)

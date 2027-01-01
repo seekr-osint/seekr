@@ -50,7 +50,7 @@ func (s *Server) handleToolDocument(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "only http(s) URLs are supported")
 			return
 		}
-		resp, err := s.HTTP.GetLarge(r.Context(), u, maxDocument)
+		resp, err := clientForActor(r.Context(), s.HTTP).GetLarge(r.Context(), u, maxDocument)
 		if err != nil {
 			writeError(w, http.StatusBadGateway, "download failed: "+err.Error())
 			return
@@ -112,7 +112,7 @@ func (s *Server) handleToolSocial(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	network := urlParam(r, "network")
 	personID := r.URL.Query().Get("person_id")
-	g, err := tools.FetchSocialGraph(ctx, s.clientsFor(ctx, personID).HTTP, network, r.URL.Query().Get("handle"), s.githubToken(ctx))
+	g, err := tools.FetchSocialGraph(ctx, clientForActor(ctx, s.clientsFor(ctx, personID).HTTP), network, r.URL.Query().Get("handle"), s.githubToken(ctx))
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -301,7 +301,8 @@ var AllowPrivatePages = false
 // publicHost refuses hosts that resolve to loopback, private, link-local
 // or otherwise internal addresses. The page reader is driven by AI
 // clients that read untrusted pages, which must not be able to make seekr
-// fetch the user's router, NAS or cloud metadata endpoints.
+// fetch the user's router, NAS or cloud metadata endpoints. It gives a clear
+// error early; publicOnly and startPublicProxy enforce it on the connection.
 func publicHost(ctx context.Context, host string) error {
 	if AllowPrivatePages {
 		return nil
@@ -323,8 +324,7 @@ func publicHost(ctx context.Context, host string) error {
 		}
 	}
 	for _, ip := range ips {
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() ||
-			ip.Equal(net.IPv4bcast) || (ip.To4() != nil && ip.To4()[0] == 100 && ip.To4()[1]&0xc0 == 64) { // 100.64.0.0/10 (CGNAT, Tailscale)
+		if privateIP(ip) {
 			return fmt.Errorf("%s points to a local or private address", host)
 		}
 	}
@@ -369,23 +369,4 @@ func (s *Server) handleToolPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
-}
-
-// publicOnly returns a copy of hc that refuses redirects to local or
-// private addresses before following them.
-func publicOnly(hc *httpx.Client) *httpx.Client {
-	c := *hc
-	h := *hc.HTTP
-	next := h.CheckRedirect
-	h.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if err := publicHost(req.Context(), req.URL.Hostname()); err != nil {
-			return fmt.Errorf("redirect to %s refused: %w", req.URL.Hostname(), err)
-		}
-		if next != nil {
-			return next(req, via)
-		}
-		return nil
-	}
-	c.HTTP = &h
-	return &c
 }

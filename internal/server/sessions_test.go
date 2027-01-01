@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chromedp/chromedp"
-
 	"github.com/seekr-osint/seekr/internal/store"
 )
 
@@ -206,16 +204,15 @@ func TestRenderBlocksPrivateAddresses(t *testing.T) {
 	defer outer.Close()
 	// "public.test" stands for a site on the internet; 127.0.0.1 is local.
 	_, port, _ := strings.Cut(strings.TrimPrefix(outer.URL, "http://"), ":")
-	oldFlags, oldCheck := renderFlags, renderHostCheck
-	renderFlags = []chromedp.ExecAllocatorOption{chromedp.Flag("host-resolver-rules", "MAP public.test 127.0.0.1"),
-		chromedp.Flag("proxy-server", "direct://")}
+	oldCheck := renderHostCheck
+	publicTestHost(t, outer.URL)
 	renderHostCheck = func(ctx context.Context, host string) error {
-		if host == "public.test" {
+		if host == "public.test" || host == "localhost" { // localhost: a name that is rebound after the check
 			return nil
 		}
 		return publicHost(ctx, host)
 	}
-	defer func() { renderFlags, renderHostCheck = oldFlags, oldCheck }()
+	defer func() { renderHostCheck = oldCheck }()
 
 	r, err := e.server.renderPage(context.Background(), "http://public.test:"+port+"/", renderOptions{Screenshot: true})
 	if err != nil || !strings.Contains(string(r.HTML), "Public page") {
@@ -223,6 +220,9 @@ func TestRenderBlocksPrivateAddresses(t *testing.T) {
 	}
 	if _, err := e.server.renderPage(context.Background(), "http://public.test:"+port+"/redirect", renderOptions{}); err == nil || !strings.Contains(err.Error(), "local or private") {
 		t.Fatalf("redirect to a private address: %v", err)
+	}
+	if r, err := e.server.renderPage(context.Background(), strings.Replace(inner.URL, "127.0.0.1", "localhost", 1), renderOptions{}); err == nil && r.Status == 200 {
+		t.Fatal("a rebound name was loaded")
 	}
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("the browser reached the private server %d times", n)

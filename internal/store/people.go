@@ -87,20 +87,30 @@ func escapeLike(s string) string {
 
 // AllTags returns every tag used by people or organizations.
 func (s *Store) AllTags(ctx context.Context) ([]string, error) {
+	return s.VisibleTags(ctx, nil)
+}
+
+// VisibleTags returns the tags of organizations and of the people acc may see.
+func (s *Store) VisibleTags(ctx context.Context, acc *Access) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT DISTINCT t.value FROM people p, json_each(p.tags) t
-		UNION SELECT DISTINCT t.value FROM organizations o, json_each(o.tags) t
+		SELECT DISTINCT t.value, p.id FROM people p, json_each(p.tags) t
+		UNION SELECT DISTINCT t.value, '' FROM organizations o, json_each(o.tags) t
 		ORDER BY 1 COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []string{}
+	seen := map[string]bool{}
 	for rows.Next() {
-		var t string
-		if err := rows.Scan(&t); err != nil {
+		var t, personID string
+		if err := rows.Scan(&t, &personID); err != nil {
 			return nil, err
 		}
+		if seen[t] || (personID != "" && !acc.CanSeePerson(personID)) {
+			continue
+		}
+		seen[t] = true
 		out = append(out, t)
 	}
 	return out, rows.Err()
