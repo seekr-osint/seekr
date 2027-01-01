@@ -16,9 +16,10 @@ export function Layout({ info, children }: { info: Info; children: ReactNode }) 
 
   const logout = async () => {
     await api.post("/auth/logout");
-    qc.clear();
     nav("/");
-    qc.invalidateQueries({ queryKey: ["info"] });
+    // Reload the info first: without a user the app shows the login page.
+    await qc.resetQueries({ queryKey: ["info"] });
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "info" });
   };
 
   return (

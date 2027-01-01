@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -458,7 +459,19 @@ func (s *Server) captureEvidence(ctx context.Context, req CaptureRequest) (store
 	e.HTMLSHA256 = hex.EncodeToString(sum[:])
 	var shot []byte
 	if req.Screenshot {
-		if shot, err = s.screenshot(ctx, req.URL, proxy); err != nil {
+		if a.Via == "web" {
+			shot, err = s.screenshot(ctx, req.URL, proxy)
+		} else {
+			// renderPage also keeps the page's own requests and redirects
+			// out of the local network.
+			var p *rendered
+			if p, err = s.renderPage(ctx, req.URL, renderOptions{Proxy: proxy, Screenshot: true}); err == nil {
+				if shot = p.Screenshot; len(shot) == 0 {
+					err = errors.New("the browser returned no image")
+				}
+			}
+		}
+		if err != nil {
 			e.Note = strings.TrimSpace(e.Note + "\n(screenshot failed: " + err.Error() + ")")
 		} else {
 			ss := sha256.Sum256(shot)

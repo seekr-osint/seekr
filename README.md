@@ -184,7 +184,7 @@ container is recreated). Tools → External tools shows which tools were found.
 
 ### Build from source
 
-You need Go 1.25+ and Node.js 20+.
+You need Go 1.26+ and Node.js 20+.
 
 ```bash
 make build      # builds web/ and then bin/seekr with the frontend embedded

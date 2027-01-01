@@ -54,7 +54,7 @@ func (s *Server) handleCreateMonitor(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.Kind == store.MonitorAccount {
 		a, err := s.Store.GetAccount(r.Context(), m.Target)
-		if err != nil {
+		if err != nil || !s.canSeePerson(r, a.PersonID) {
 			writeError(w, http.StatusBadRequest, "target must be the id of an account")
 			return
 		}

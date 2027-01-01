@@ -36,7 +36,7 @@ func (s *Server) visibleDump(r *http.Request) (store.Dump, error) {
 	d.Relations = filter(d.Relations, func(x store.Relation) bool { return ok(x.PersonID) && ok(x.OtherID) })
 	d.Memberships = filter(d.Memberships, func(x store.Membership) bool { return ok(x.PersonID) })
 	d.Media = filter(d.Media, func(x store.MediaDump) bool { return ok(x.PersonID) })
-	return d, nil
+	return d, s.countVisibleMembers(r, d.Organizations)
 }
 
 func filter[T any](in []T, keep func(T) bool) []T {

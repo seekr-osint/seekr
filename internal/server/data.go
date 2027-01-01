@@ -247,7 +247,7 @@ func (s *Server) handleGuide(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTags(w http.ResponseWriter, r *http.Request) {
-	tags, err := s.Store.AllTags(r.Context())
+	tags, err := s.Store.VisibleTags(r.Context(), actorFrom(r.Context()).Access)
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
@@ -716,6 +716,10 @@ func (s *Server) handleListOrgs(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
+	if err := s.countVisibleMembers(r, orgs); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, orgs)
 }
 
@@ -748,7 +752,39 @@ func (s *Server) handleGetOrg(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"organization": o, "members": members})
+	members = filter(members, func(m store.MembershipView) bool { return s.canSeePerson(r, m.PersonID) })
+	orgs := []store.Organization{o}
+	if err := s.countVisibleMembers(r, orgs); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"organization": orgs[0], "members": members})
+}
+
+// countVisibleMembers sets the member counts to the people the actor may see.
+func (s *Server) countVisibleMembers(r *http.Request, orgs []store.Organization) error {
+	acc := actorFrom(r.Context()).Access
+	if acc == nil || len(acc.HiddenPeople) == 0 {
+		return nil
+	}
+	ms, err := s.Store.AllMemberships(r.Context())
+	if err != nil {
+		return err
+	}
+	people := map[string]map[string]bool{}
+	for _, m := range ms {
+		if !acc.CanSeePerson(m.PersonID) {
+			continue
+		}
+		if people[m.OrgID] == nil {
+			people[m.OrgID] = map[string]bool{}
+		}
+		people[m.OrgID][m.PersonID] = true
+	}
+	for i := range orgs {
+		orgs[i].MemberCount = len(people[orgs[i].ID])
+	}
+	return nil
 }
 
 func (s *Server) handleUpdateOrg(w http.ResponseWriter, r *http.Request) {
@@ -765,12 +801,35 @@ func (s *Server) handleUpdateOrg(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	updated, _ := s.Store.GetOrganization(r.Context(), o.ID)
-	writeJSON(w, http.StatusOK, updated)
+	updated, err := s.Store.GetOrganization(r.Context(), o.ID)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	orgs := []store.Organization{updated}
+	if err := s.countVisibleMembers(r, orgs); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, orgs[0])
 }
 
 func (s *Server) handleDeleteOrg(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteOrganization(r.Context(), urlParam(r, "id")); err != nil {
+	id := urlParam(r, "id")
+	members, err := s.Store.ListMembershipsByOrg(r.Context(), id)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	// Deleting the organization deletes its memberships, also those of
+	// people this user may not see.
+	for _, m := range members {
+		if !s.canSeePerson(r, m.PersonID) {
+			writeError(w, http.StatusForbidden, "this organization is linked to records you cannot access; ask an admin to delete it")
+			return
+		}
+	}
+	if err := s.Store.DeleteOrganization(r.Context(), id); err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
@@ -957,7 +1016,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	res, err := s.Store.Import(r.Context(), raw)
+	res, err := s.Store.ImportAs(r.Context(), raw, actorFrom(r.Context()).Access)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

@@ -107,7 +107,8 @@ func TestPublicOnlyRefusesPrivateRedirects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := publicOnly(hc).Get(context.Background(), outer.URL, nil); err == nil || !strings.Contains(err.Error(), "refused") {
+	target := publicTestHost(t, outer.URL)
+	if _, err := publicOnly(hc).Get(context.Background(), target, nil); err == nil || !strings.Contains(err.Error(), "redirect to 127.0.0.1 refused") {
 		t.Fatalf("err = %v", err)
 	}
 	if hit {
